@@ -90,6 +90,7 @@ public:
 	// to call OnFreeze and OnUnfreeze
 	bool m_WasFrozenLastTick = false;
 
+private:
 #ifndef IN_CLASS_CHARACTER
 };
 #endif
