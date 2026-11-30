@@ -71,11 +71,9 @@ void CGameControllerBaseFoot::Tick()
 			pChr->SetArmor(1);
 	}
 
-	CFootProjectile *pProjNext = nullptr;
-	for(CFootProjectile *pProj = (CFootProjectile *)GameServer()->m_World.FindFirst(CGameWorld::ENTTYPE_PROJECTILE); pProj; pProj = pProjNext)
+	CGameWorld::CEntityIterator Iterator(&GameServer()->m_World, CGameWorld::ENTTYPE_PROJECTILE);
+	while(CFootProjectile *pProj = static_cast<CFootProjectile *>(Iterator.Next()))
 	{
-		pProjNext = (CFootProjectile *)pProj->TypeNext();
-
 		CPlayer *pPlayer = GetPlayerOrNullptr(pProj->GetOwnerId());
 		if(!pPlayer)
 			return;

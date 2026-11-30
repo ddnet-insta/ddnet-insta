@@ -63,8 +63,8 @@ void CFootProjectile::DestroyBall(const vec2 &Pos, int Team = -1, CClientMask Te
 
 CCharacter *CFootProjectile::GetPlayerPickup(const vec2 &PrevPos, const vec2 &CurPos, CCharacter *pOwnerChar)
 {
-	CCharacter *pChr = static_cast<CCharacter *>(GameWorld()->FindFirst(CGameWorld::ENTTYPE_CHARACTER));
-	for(; pChr; pChr = static_cast<CCharacter *>(pChr->TypeNext()))
+	CGameWorld::CEntityIterator Iterator(&GameServer()->m_World, CGameWorld::ENTTYPE_CHARACTER);
+	while(CCharacter *pChr = static_cast<CCharacter *>(Iterator.Next()))
 	{
 		if(m_FootPickupDistance != 0 && pOwnerChar && pChr == pOwnerChar)
 			continue;

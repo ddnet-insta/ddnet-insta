@@ -112,8 +112,8 @@ void CVanillaPickup::Tick()
 			pChr->GiveNinja();
 
 			// loop through all players, setting their emotes
-			CCharacter *pC = static_cast<CCharacter *>(GameWorld()->FindFirst(CGameWorld::ENTTYPE_CHARACTER));
-			for(; pC; pC = (CCharacter *)pC->TypeNext())
+			CGameWorld::CEntityIterator Iterator(&GameServer()->m_World, CGameWorld::ENTTYPE_CHARACTER);
+			while(CCharacter *pC = static_cast<CCharacter *>(Iterator.Next()))
 			{
 				if(pC != pChr)
 					pC->SetEmote(EMOTE_SURPRISE, Server()->Tick() + Server()->TickSpeed());

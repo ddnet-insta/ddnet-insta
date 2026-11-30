@@ -7,6 +7,7 @@
 #include <game/mapitems.h>
 #include <game/server/entities/character.h>
 #include <game/server/entities/pickup.h>
+#include <game/server/entity.h>
 #include <game/server/gamecontext.h>
 #include <game/server/gamecontroller.h>
 #include <game/server/player.h>
@@ -39,7 +40,8 @@ void CFootPickup::Tick()
 	CGameControllerBaseFoot *pController = dynamic_cast<CGameControllerBaseFoot *>(GameServer()->m_pController);
 	dbg_assert(pController != nullptr, "foot pickup can only be used by foot controllers");
 
-	for(CEntity *pEnt = GameWorld()->FindFirst(CGameWorld::ENTTYPE_CHARACTER); pEnt; pEnt = pEnt->TypeNext())
+	CGameWorld::CEntityIterator Iterator(&GameServer()->m_World, CGameWorld::ENTTYPE_CHARACTER);
+	while(CEntity *pEnt = static_cast<CEntity *>(Iterator.Next()))
 	{
 		CCharacter *pChr = dynamic_cast<CCharacter *>(pEnt);
 		if(!pChr)
