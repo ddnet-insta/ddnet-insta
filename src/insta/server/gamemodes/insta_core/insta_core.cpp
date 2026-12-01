@@ -693,7 +693,7 @@ int CGameControllerInstaCore::OnCharacterDeath(class CCharacter *pVictim, class 
 		}
 	}
 
-	if(pPlayer->HasRainbow())
+	if(pPlayer && pPlayer->HasRainbow())
 		pPlayer->Rainbow(false);
 
 	// this is the vanilla base default respawn delay
