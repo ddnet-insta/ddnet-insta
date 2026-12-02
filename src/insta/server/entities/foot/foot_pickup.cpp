@@ -41,7 +41,7 @@ void CFootPickup::Tick()
 	dbg_assert(pController != nullptr, "foot pickup can only be used by foot controllers");
 
 	CGameWorld::CEntityIterator Iterator(&GameServer()->m_World, CGameWorld::ENTTYPE_CHARACTER);
-	while(CEntity *pEnt = static_cast<CEntity *>(Iterator.Next()))
+	while(CEntity *pEnt = Iterator.Next())
 	{
 		CCharacter *pChr = dynamic_cast<CCharacter *>(pEnt);
 		if(!pChr)
