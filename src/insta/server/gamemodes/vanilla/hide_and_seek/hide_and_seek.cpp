@@ -93,7 +93,7 @@ CGameControllerHideAndSeek::Tick()
 	}
 	if(m_GameState == STARTING)
 	{
-		if(((Server()->Tick() - m_StartStartingTick) * Server()->TickSpeed()) >= m_StartingTime)
+		if(((Server()->Tick() - m_StartStartingTick) / Server()->TickSpeed()) >= m_StartingTime)
 		{
 			MakeRandomSeeker(Config()->m_SvNumSeekers);
 
@@ -215,6 +215,8 @@ CGameControllerHideAndSeek::EndRound()
 		{
 			pPlayer->m_Seeker = false;
 			pPlayer->m_LastUseAbilityTick = 0;
+			pPlayer->m_Hidden = false;
+			pPlayer->m_HideTime = 0;
 		} 
 	m_vSeekerIds.clear();
 }
@@ -451,7 +453,7 @@ CGameControllerHideAndSeek::ForceNetworkClipping(
 	};
 
     const CCharacter *pChr = dynamic_cast<const CCharacter*>(pEntity);
-	if(!pChr || !pChr->GetPlayer())
+	if(!pChr || !pChr->GetPlayer() || SnappingClient < 0)
 		return CallParent();
 
     if(pChr->GetPlayer()->GetCid() != SnappingClient)
@@ -548,7 +550,7 @@ CGameControllerHideAndSeek::MakeRandomSeeker(int Count)
 			continue;
 		}
 
-		if(!pPlayer->m_IsDead)
+		if(!pPlayer->m_IsDead && pPlayer->IsPlaying())
 			aPlayingIds[Players++] = pPlayer->GetCid();
 	}
 
