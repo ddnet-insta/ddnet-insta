@@ -699,7 +699,6 @@ void CGameControllerZcatch::ReleaseAllPlayers()
 		if(!pPlayer)
 			continue;
 
-		pPlayer->m_KillerId = -1;
 		pPlayer->m_vVictimIds.clear();
 	}
 }
