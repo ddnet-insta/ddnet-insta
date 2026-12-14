@@ -2007,7 +2007,11 @@ public:
 		return "UNKNOWN";
 	}
 
-	bool HasEnoughPlayers() const { return (IsTeamPlay() && m_aTeamSize[TEAM_RED] > 0 && m_aTeamSize[TEAM_BLUE] > 0) || (!IsTeamPlay() && m_aTeamSize[TEAM_RED] > 1); }
+	/// This method comes originally from teeworlds 0.7
+	/// and some ddnet-insta modes that require a minimum amount of players
+	/// to start a round use it too.
+	virtual bool HasEnoughPlayers() const { return (IsTeamPlay() && m_aTeamSize[TEAM_RED] > 0 && m_aTeamSize[TEAM_BLUE] > 0) || (!IsTeamPlay() && m_aTeamSize[TEAM_RED] > 1); }
+
 	void SetGameState(EGameState GameState, int Timer = 0);
 
 	// protected:
