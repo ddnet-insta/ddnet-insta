@@ -76,8 +76,11 @@ CGameControllerInstaCore::CGameControllerInstaCore(class CGameContext *pGameServ
 CGameControllerInstaCore::~CGameControllerInstaCore()
 {
 	log_info("ddnet-insta", "shutting down insta core ...");
-	delete m_pDeadSpecController;
-	m_pDeadSpecController = nullptr;
+	if(m_pDeadSpecController)
+	{
+		delete m_pDeadSpecController;
+		m_pDeadSpecController = nullptr;
+	}
 
 	// TODO: we have to make sure to block all operations and save everything if sv_gametype is switched
 	//       there should be no data loss no matter in which state and how often the controller is recreated
