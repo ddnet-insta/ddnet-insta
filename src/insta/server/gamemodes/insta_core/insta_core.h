@@ -291,10 +291,12 @@ public:
 	// needed for the wincheck in zcatch to get triggered on kill
 	int NumNonDeadActivePlayers();
 
-	// returns the client id of the player with the highest
+	// returns the player with the highest
 	// killing spree (active spree not high score)
-	// returns -1 if nobody made a kill since spawning
-	int GetHighestSpreeClientId();
+	// that is currently in game so excluding spectators
+	// can return a player that made no kills at all
+	// if nobody made kills
+	CPlayer *GetInGamePlayerWithHighestSpree();
 
 	// get the lowest client id that has a tee in the world
 	// returns -1 if no player is alive
