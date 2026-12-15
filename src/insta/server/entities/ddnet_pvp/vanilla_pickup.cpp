@@ -9,6 +9,7 @@
 #include <game/server/entities/character.h>
 #include <game/server/gamecontext.h>
 #include <game/server/player.h>
+#include <game/server/gamecontroller.h>
 
 static constexpr int gs_PickupPhysSize = 14;
 
@@ -89,6 +90,7 @@ void CVanillaPickup::Tick()
 				if(pChr->GetWeaponAmmo(m_Subtype) < 10)
 				{
 					pChr->GiveWeapon(m_Subtype, false, 10);
+					GameServer()->m_pController->OnWeaponPickup(*pChr, m_Subtype);
 
 					if(m_Subtype == WEAPON_GRENADE)
 						GameServer()->CreateSound(m_Pos, SOUND_PICKUP_GRENADE, pChr->TeamMask());
