@@ -368,7 +368,7 @@ public:
 	CSkinInfoManager m_SkinInfoManager;
 
 	//hide and seek
-	int m_HideTime = 0; 
+	int m_HideTime = 0;
 	bool m_Hidden = false;
 	bool m_Seeker = false;
 

@@ -3,15 +3,14 @@
 
 #include "skill.h"
 
-#include <generated/protocol.h>
-
 #include <base/vmath.h>
 
 #include <engine/shared/config.h>
 
+#include <generated/protocol.h>
+
 #include <array>
 #include <memory>
-
 
 enum class ESkill
 {
@@ -28,7 +27,6 @@ struct SSkillParams
 class CSkillSet
 {
 public:
-
 	template<class TSkill>
 	void Give(const CPlayer &Player, int Weapon, int CooldownSeconds, int Ammo = -1)
 	{
@@ -42,13 +40,12 @@ public:
 	void OnWeaponPickup(CCharacter &Character, int Weapon);
 	void OnTick(CCharacter &Character);
 	float CooldownProgress(int Weapon, int Tick) const;
-	bool OnCharacterTakeDamage(vec2 &Force, int &Dmg, int &From, int &Weapon, CCharacter &Character); 
-	
+	bool OnCharacterTakeDamage(vec2 &Force, int &Dmg, int &From, int &Weapon, CCharacter &Character);
 
 private:
 	std::array<std::unique_ptr<ISkill>, NUM_WEAPONS> m_apSkills;
 
-	const CConfig *Config() {return &g_Config;}
+	const CConfig *Config() { return &g_Config; }
 };
 
 #endif

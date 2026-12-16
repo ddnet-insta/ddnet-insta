@@ -21,7 +21,6 @@ public:
 	CGameControllerHideAndSeek(CGameContext *pGameServer);
 	~CGameControllerHideAndSeek() override;
 
-
 	int SnapGameInfoExFlags2(int SnappingClient, int DDRaceFlags) override;
 
 	void OnInit() override;
@@ -34,8 +33,8 @@ public:
 	bool OnFireWeapon(CCharacter &Character, int &Weapon, vec2 &Direction, vec2 &MouseTarget, vec2 &ProjStartPos) override;
 	void HandleCharacterTiles(class CCharacter *pChr, int MapIndex) override;
 	bool ForceNetworkClipping(const CEntity *pEntity, int SnappingClient, vec2 CheckPos) override;
-private:
 
+private:
 	int m_CurTime;
 
 	CSkillSet m_aSkillSets[MAX_CLIENTS];
@@ -44,12 +43,12 @@ private:
 
 	std::vector<int> m_vSeekerIds; //TODO: In future we need one more seekers
 	std::vector<int> m_vLastSeekersIds;
-	
+
 	int m_StartStartingTick;
 	int m_StartingTime; // TODO: Move in to Config();
-	
+
 	int m_StartCountigTick;
-	
+
 	int m_StartRoundTick;
 	void StartRound();
 	void EndRound();
@@ -60,7 +59,7 @@ private:
 	void HidePlayers();
 	bool IsHookedByOther(class CPlayer *pPlayer);
 	void MakeRandomSeeker(int Count);
-	
+
 	void SetSkin(class CPlayer *pPlayer);
 
 	void SeekerAbility(class CPlayer *pPlayer);

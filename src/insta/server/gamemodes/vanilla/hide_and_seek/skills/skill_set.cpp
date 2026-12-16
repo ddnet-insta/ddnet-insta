@@ -1,5 +1,7 @@
 #include "skill_set.h"
+
 #include "skills.h"
+
 #include <game/server/entities/character.h>
 
 #include <utility>
@@ -28,18 +30,18 @@ void CSkillSet::OnWeaponPickup(CCharacter &Character, int Weapon)
 
 	switch(Weapon)
 	{
-		case WEAPON_GRENADE:
-			Give<CGrenadeSkill>(*pPlayer, Weapon, Config()->m_SvAbilityCoolDown, 1);
-			break;
-		case WEAPON_GUN:
-			Give<CGunSkill>(*pPlayer, Weapon, Config()->m_SvAbilityCoolDown);
-		default:
-			return; break;
+	case WEAPON_GRENADE:
+		Give<CGrenadeSkill>(*pPlayer, Weapon, Config()->m_SvAbilityCoolDown, 1);
+		break;
+	case WEAPON_GUN:
+		Give<CGunSkill>(*pPlayer, Weapon, Config()->m_SvAbilityCoolDown);
+	default:
+		return;
+		break;
 	}
 }
 
-
-bool CSkillSet::OnCharacterTakeDamage(vec2 &Force, int &Dmg, int &From, int &Weapon, CCharacter &Character) 
+bool CSkillSet::OnCharacterTakeDamage(vec2 &Force, int &Dmg, int &From, int &Weapon, CCharacter &Character)
 {
 	auto &pSkill = m_apSkills[Weapon];
 
@@ -61,4 +63,3 @@ float CSkillSet::CooldownProgress(int Weapon, int Tick) const
 	const auto &pSkill = m_apSkills[Weapon];
 	return pSkill ? pSkill->CooldownProgress(Tick) : 1.0f;
 }
-

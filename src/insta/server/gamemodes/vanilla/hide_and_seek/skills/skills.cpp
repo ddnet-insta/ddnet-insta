@@ -5,19 +5,18 @@
 
 #include <engine/server.h>
 
+#include <game/server/entities/character.h>
+#include <game/server/gamecontext.h>
+#include <game/server/gamecontroller.h>
+#include <game/server/player.h>
+
 #include <insta/server/entities/ddnet_pvp/vanilla_projectile.h>
 #include <insta/server/gamemodes/vanilla/hide_and_seek/hide_and_seek.h>
-
-#include <game/server/entities/character.h>
-#include <game/server/gamecontroller.h>
-#include <game/server/gamecontext.h>
-#include <game/server/player.h>
 
 CHammerSkill::CHammerSkill(const CPlayer &Player, int CooldownSeconds, int Weapon, int Ammo) :
 	CBaseSkill(Player, CooldownSeconds, Weapon, Ammo)
 {
 }
-
 
 CBaseSkill::EActivation CHammerSkill::Activate(CCharacter &Character, vec2 &Direction, vec2 &MouseTarget, vec2 &ProjStartPos)
 {
@@ -28,10 +27,10 @@ void CHammerSkill::Update(CCharacter &Character)
 {
 }
 
-bool CHammerSkill::OnCharacterTakeDamage(vec2 &Force, int &Dmg, int &From, CCharacter &Character) 
+bool CHammerSkill::OnCharacterTakeDamage(vec2 &Force, int &Dmg, int &From, CCharacter &Character)
 {
 	CPlayer *pPlayer = Character.GameServer()->m_pController->GetPlayerOrNullptr(From);
-	
+
 	if(pPlayer->m_Seeker && !Character.GetPlayer()->m_Seeker)
 	{
 		if(!Character.IsPaused())
@@ -46,7 +45,6 @@ bool CHammerSkill::OnCharacterTakeDamage(vec2 &Force, int &Dmg, int &From, CChar
 	return false;
 }
 
-
 CGunSkill::CGunSkill(const CPlayer &Player, int CooldownSeconds, int Weapon, int Ammo) :
 	CBaseSkill(Player, CooldownSeconds, Weapon, Ammo)
 {
@@ -57,7 +55,7 @@ CBaseSkill::EActivation CGunSkill::Activate(CCharacter &Character, vec2 &Directi
 	if(m_Seeker)
 		return SeekerActivate(Character, Direction, MouseTarget, ProjStartPos);
 	else
-	 	return HiderActivate(Character, Direction, MouseTarget, ProjStartPos);
+		return HiderActivate(Character, Direction, MouseTarget, ProjStartPos);
 }
 
 CBaseSkill::EActivation CGunSkill::HiderActivate(CCharacter &Character, vec2 &Direction, vec2 &MouseTarget, vec2 &ProjStartPos)
@@ -75,26 +73,26 @@ CBaseSkill::EActivation CGunSkill::SeekerActivate(CCharacter &Character, vec2 &D
 {
 	const vec2 Pos = Character.GetPos();
 	CCharacter *pClosest = nullptr;
- 
+
 	for(CPlayer *pPlayer : Character.GameServer()->m_apPlayers)
 	{
 		if(!pPlayer || pPlayer->m_Seeker || !pPlayer->IsPlaying() || pPlayer->IsPaused())
 			continue;
- 
+
 		CCharacter *pTarget = pPlayer->GetCharacter();
 		if(pTarget && (!pClosest || distance(pTarget->GetPos(), Pos) < distance(pClosest->GetPos(), Pos)))
 			pClosest = pTarget;
 	}
- 
+
 	if(!pClosest)
 		return EActivation::IGNORED;
- 
+
 	Character.GameServer()->CreatePlayerSpawn(pClosest->GetPos());
 	Character.GameServer()->CreateSound(pClosest->GetPos(), SOUND_NINJA_FIRE);
 
 	m_Shots += 5;
 	m_Closest = pClosest->GetId();
- 
+
 	return EActivation::REPLACE_SHOT;
 }
 
@@ -106,7 +104,7 @@ void CGunSkill::Update(CCharacter &Character)
 		const CPlayer *pPlayer = Character.GameServer()->m_pController->GetPlayerOrNullptr(m_Closest);
 		if(!pPlayer)
 			return;
-	
+
 		const CCharacter *pClosest = pPlayer->GetCharacter();
 		if(!pClosest)
 			return;
@@ -128,12 +126,12 @@ void CGunSkill::Update(CCharacter &Character)
 		);
 
 		Character.GameServer()->CreateSound(Pos, SOUND_GUN_FIRE); // NOLINT(clang-analyzer-unix.Malloc)
-		
+
 		m_Shots--;
 	}
 }
 
-bool CGunSkill::OnCharacterTakeDamage(vec2 &Force, int &Dmg, int &From, CCharacter &Character) 
+bool CGunSkill::OnCharacterTakeDamage(vec2 &Force, int &Dmg, int &From, CCharacter &Character)
 {
 	return false;
 }
@@ -156,7 +154,7 @@ void CGrenadeSkill::Update(CCharacter &Character)
 {
 }
 
-bool CGrenadeSkill::OnCharacterTakeDamage(vec2 &Force, int &Dmg, int &From, CCharacter &Character) 
+bool CGrenadeSkill::OnCharacterTakeDamage(vec2 &Force, int &Dmg, int &From, CCharacter &Character)
 {
 	Character.GameServer()->CreateDamageInd(Character.GetPos(), 0, 5);
 	Character.GameServer()->CreateDamageInd(Character.GetPos(), 90 * (pi / 180), 5);

@@ -560,8 +560,8 @@ public:
 	*/
 	virtual bool OnFireWeapon(CCharacter &Character, int &Weapon, vec2 &Direction, vec2 &MouseTarget, vec2 &ProjStartPos) { return false; }
 
- 	/*
- 		Function: OnWeaponPickup
+	/*
+		Function: OnWeaponPickup
 			Called when players pickup new weapon
 	*/
 	virtual void OnWeaponPickup(CCharacter &Character, int Weapon) {}

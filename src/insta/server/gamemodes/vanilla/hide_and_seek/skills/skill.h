@@ -35,10 +35,10 @@ protected:
 	 *
 	 * Tells the base class whether to start the cooldown and use ammo,
 	 * and whether the regular weapon shot still happens.
-	 * IGNORED - Skill did not activate. No cooldown, no ammo used, the weapon fires as usual. 
-	 * KEEP_SHOT - Skill activated. Cooldown starts, ammo is used, the weapon fires as usual. 
-	 * REPLACE_SHOT - Skill activated. Cooldown starts, ammo is used, the regular shot is suppressed. 
-	*/
+	 * IGNORED - Skill did not activate. No cooldown, no ammo used, the weapon fires as usual.
+	 * KEEP_SHOT - Skill activated. Cooldown starts, ammo is used, the weapon fires as usual.
+	 * REPLACE_SHOT - Skill activated. Cooldown starts, ammo is used, the regular shot is suppressed.
+	 */
 	enum class EActivation
 	{
 		IGNORED,
@@ -54,14 +54,13 @@ protected:
 	bool m_Seeker = false;
 
 	int m_Weapon;
-private:
 
+private:
 	const class CPlayer &m_Player;
 	int m_CooldownSeconds;
 	int m_Ammo;
 	int m_CooldownTicks = 0;
 	int m_CooldownEndTick = 0;
-
 };
 
 #endif

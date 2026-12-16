@@ -1243,7 +1243,7 @@ bool CCharacter::IsSnappingCharacterInView(int SnappingClientId)
 void CCharacter::Snap(int SnappingClient)
 {
 	int Id = m_pPlayer->GetCid();
-	
+
 	if(NetworkClipped(SnappingClient))
 		return;
 

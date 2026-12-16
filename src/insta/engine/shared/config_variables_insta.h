@@ -15,7 +15,7 @@ MACRO_CONFIG_INT(SvCountingTime, sv_counting_time, 20, 0, 3600, CFGFLAG_SERVER, 
 MACRO_CONFIG_INT(SvAbilityCoolDown, sv_ability_cool_down, 10, 0, 3600, CFGFLAG_SERVER, "How many time in seconds ability will be restore")
 MACRO_CONFIG_STR(SvSeekerSkin, sv_seeker_skin, 64, "wartee", CFGFLAG_SERVER, "Skin name for seeker")
 MACRO_CONFIG_STR(SvHiddenSkin, sv_hidden_skin, 64, "ghost", CFGFLAG_SERVER, "Skin name for hidden player")
-	
+
 MACRO_CONFIG_INT(SvSpectatorVotes, sv_spectator_votes, 0, 0, 1, CFGFLAG_SAVE | CFGFLAG_SERVER, "Allow spectators to vote")
 MACRO_CONFIG_INT(SvSpectatorVotesSixup, sv_spectator_votes_sixup, 0, 0, 1, CFGFLAG_SAVE | CFGFLAG_SERVER, "Allow 0.7 players to vote as spec if sv_spectator_vote is 1 (hacky dead spec)")
 MACRO_CONFIG_INT(SvBangCommands, sv_bang_commands, 2, -1, 2, CFGFLAG_SAVE | CFGFLAG_SERVER, "chat cmds like !1vs1 -1=fully gone 0=off with error 1=read only no votes 2=all commands")

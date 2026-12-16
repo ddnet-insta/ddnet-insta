@@ -6,17 +6,17 @@
 
 #include <engine/shared/config.h>
 
-#include <insta/server/entities/ddnet_pvp/vanilla_projectile.h>
-
 #include <game/mapitems.h>
 #include <game/server/entities/character.h>
 #include <game/server/gamecontext.h>
 #include <game/server/player.h>
 
+#include <insta/server/entities/ddnet_pvp/vanilla_projectile.h>
+
 #include <random>
 
-std::mt19937 
-CGameControllerHideAndSeek::M_S_RANDOM_ENGINE(std::random_device{}());
+std::mt19937
+	CGameControllerHideAndSeek::M_S_RANDOM_ENGINE(std::random_device{}());
 
 CGameControllerHideAndSeek::CGameControllerHideAndSeek(
 	CGameContext *pGameServer) :
@@ -29,7 +29,7 @@ CGameControllerHideAndSeek::CGameControllerHideAndSeek(
 	m_DefaultWeapon = WEAPON_GUN;
 
 	m_GameState = WAITING;
-	
+
 	m_pStatsTable = "hide_and_seek";
 	m_pExtraColumns = nullptr; // new CHideAndSeekColumns();
 	m_pSqlStats->SetExtraColumns(m_pExtraColumns);
@@ -40,8 +40,7 @@ CGameControllerHideAndSeek::CGameControllerHideAndSeek(
 
 CGameControllerHideAndSeek::~CGameControllerHideAndSeek() = default;
 
-void 
-CGameControllerHideAndSeek::OnCharacterSpawn(class CCharacter *pChr)
+void CGameControllerHideAndSeek::OnCharacterSpawn(class CCharacter *pChr)
 {
 	CGameControllerDDRace::OnCharacterSpawn(pChr);
 
@@ -60,15 +59,13 @@ CGameControllerHideAndSeek::OnCharacterSpawn(class CCharacter *pChr)
 	}
 }
 
-void 
-CGameControllerHideAndSeek::OnPlayerDisconnect(class CPlayer *pPlayer, const char *pReason)
+void CGameControllerHideAndSeek::OnPlayerDisconnect(class CPlayer *pPlayer, const char *pReason)
 {
 	m_aSkillSets[pPlayer->GetCid()].Clear();
 	CGameControllerDDRace::OnPlayerDisconnect(pPlayer, pReason);
 }
 
-void 
-CGameControllerHideAndSeek::ResetSkills(const CPlayer *pPlayer)
+void CGameControllerHideAndSeek::ResetSkills(const CPlayer *pPlayer)
 {
 	CSkillSet &SkillSet = m_aSkillSets[pPlayer->GetCid()];
 	SkillSet.Clear();
@@ -76,13 +73,11 @@ CGameControllerHideAndSeek::ResetSkills(const CPlayer *pPlayer)
 	SkillSet.Give<CHammerSkill>(*pPlayer, WEAPON_HAMMER, -1);
 }
 
-void 
-CGameControllerHideAndSeek::OnInit()
+void CGameControllerHideAndSeek::OnInit()
 {
 }
 
-void 
-CGameControllerHideAndSeek::Tick()
+void CGameControllerHideAndSeek::Tick()
 {
 	for(CPlayer *pPlayer : GameServer()->m_apPlayers)
 	{
@@ -135,7 +130,6 @@ CGameControllerHideAndSeek::Tick()
 			if(pSeaker && pSeaker->GetCharacter())
 			{
 				pSeaker->GetCharacter()->SetDeepFrozen(true);
-					
 			}
 		}
 
@@ -175,53 +169,50 @@ CGameControllerHideAndSeek::Tick()
 		DisplayBroadcast();
 }
 
-void 
-CGameControllerHideAndSeek::DisplayBroadcast()
+void CGameControllerHideAndSeek::DisplayBroadcast()
 {
-		if(m_GameState == WAITING)
-			GameServer()->SendBroadcast("Waiting others                                                                                                        ", -1);
-		int Seconds;
+	if(m_GameState == WAITING)
+		GameServer()->SendBroadcast("Waiting others                                                                                                        ", -1);
+	int Seconds;
+	switch(m_GameState)
+	{
+	case STARTING:
+		Seconds = m_StartingTime - (Server()->Tick() - m_StartStartingTick) / Server()->TickSpeed();
+		break;
+	case COUNTING:
+		Seconds = Config()->m_SvCountingTime - (Server()->Tick() - m_StartCountigTick) / Server()->TickSpeed();
+		break;
+	case RUNNING:
+		Seconds = Config()->m_SvRoundTime - (Server()->Tick() - m_StartRoundTick) / Server()->TickSpeed();
+		break;
+	default: return;
+	}
+
+	if(Seconds)
+	{
+		char Min[8], Sec[8], aTimer[128], aBuf[256];
+		const int S = Seconds % 60;
+		const int M = Seconds / 60;
+
+		str_format(Sec, sizeof(Sec), (S < 10) ? "0%d" : "%d", S);
+		str_format(Min, sizeof(Min), (M < 10) ? "0%d" : "%d", M);
+		str_format(aTimer, sizeof(aTimer), "%s:%s                                                                                                        ", Min, Sec);
 		switch(m_GameState)
 		{
-			case STARTING: 
-				Seconds = m_StartingTime - (Server()->Tick() - m_StartStartingTick) / Server()->TickSpeed(); 
-				break;
-			case COUNTING: 
-				Seconds = Config()->m_SvCountingTime - (Server()->Tick() - m_StartCountigTick) / Server()->TickSpeed(); 
-				break;
-			case RUNNING: 
-				Seconds = Config()->m_SvRoundTime - (Server()->Tick() - m_StartRoundTick) / Server()->TickSpeed(); 
-				break;
-			default: return;
+		case STARTING: str_format(aBuf, sizeof(aBuf), "Starting %s", aTimer); break;
+		case COUNTING: str_format(aBuf, sizeof(aBuf), "Hide!! %s", aTimer); break;
+		case RUNNING: str_format(aBuf, sizeof(aBuf), "Lost %s", aTimer); break;
+		default: return;
 		}
-
-		if(Seconds)
-		{
-			char Min[8], Sec[8], aTimer[128], aBuf[256];
-			const int S = Seconds % 60;
-			const int M = Seconds / 60;
-
-			str_format(Sec, sizeof(Sec), (S < 10) ? "0%d" : "%d", S);
-			str_format(Min, sizeof(Min), (M < 10) ? "0%d" : "%d", M);
-			str_format(aTimer, sizeof(aTimer), "%s:%s                                                                                                        ", Min, Sec);
-			switch(m_GameState)
-			{
-				case STARTING: str_format(aBuf, sizeof(aBuf), "Starting %s", aTimer); break;
-				case COUNTING: str_format(aBuf, sizeof(aBuf), "Hide!! %s", aTimer); break;
-				case RUNNING: str_format(aBuf, sizeof(aBuf), "Lost %s", aTimer); break;
-				default: return;
-			}
-			GameServer()->SendBroadcast(aBuf, -1);
-		}
+		GameServer()->SendBroadcast(aBuf, -1);
+	}
 }
 
-void 
-CGameControllerHideAndSeek::StartRound()
+void CGameControllerHideAndSeek::StartRound()
 {
 }
 
-void 
-CGameControllerHideAndSeek::EndRound()
+void CGameControllerHideAndSeek::EndRound()
 {
 	for(CPlayer *pPlayer : GameServer()->m_apPlayers)
 	{
@@ -233,7 +224,7 @@ CGameControllerHideAndSeek::EndRound()
 			if(pPlayer->IsPlaying() && !pPlayer->m_Seeker && !pPlayer->IsPaused() && !pPlayer->m_IsDead)
 				pPlayer->IncrementScore();
 		}
-	}	
+	}
 
 	for(CPlayer *pPlayer : GameServer()->m_apPlayers)
 		if(pPlayer)
@@ -241,12 +232,11 @@ CGameControllerHideAndSeek::EndRound()
 			pPlayer->m_Seeker = false;
 			pPlayer->m_LastUseAbilityTick = 0;
 			ResetSkills(pPlayer);
-		} 
+		}
 	m_vSeekerIds.clear();
 }
 
-bool 
-CGameControllerHideAndSeek::DoEndRound()
+bool CGameControllerHideAndSeek::DoEndRound()
 {
 	int CountLive = 0;
 	int CountSeekers = 0;
@@ -264,7 +254,7 @@ CGameControllerHideAndSeek::DoEndRound()
 			CountSeekers++;
 		}
 	}
-		
+
 	if(CountLive <= 0 || CountSeekers <= 0)
 	{
 		return true;
@@ -278,15 +268,14 @@ CGameControllerHideAndSeek::DoEndRound()
 	return false;
 }
 
-void 
-CGameControllerHideAndSeek::HidePlayers()
+void CGameControllerHideAndSeek::HidePlayers()
 {
 	for(CPlayer *pPlayer : GameServer()->m_apPlayers)
 	{
 		if(!pPlayer || !pPlayer->GetCharacter())
 			continue;
 
-		auto Hide = [pPlayer](bool Hide){
+		auto Hide = [pPlayer](bool Hide) {
 			pPlayer->GetCharacter()->SetCollisionDisabled(Hide);
 			pPlayer->m_Hidden = Hide;
 		};
@@ -296,7 +285,7 @@ CGameControllerHideAndSeek::HidePlayers()
 			Hide(true);
 			pPlayer->m_HideTime--;
 		}
-		else 
+		else
 			Hide(false);
 
 		if(IsHookedByOther(pPlayer))
@@ -304,8 +293,7 @@ CGameControllerHideAndSeek::HidePlayers()
 	}
 }
 
-bool
-CGameControllerHideAndSeek::IsHookedByOther(CPlayer *pPlayer)
+bool CGameControllerHideAndSeek::IsHookedByOther(CPlayer *pPlayer)
 {
 	for(CPlayer *pOtherPlayer : GameServer()->m_apPlayers)
 	{
@@ -328,8 +316,7 @@ CGameControllerHideAndSeek::IsHookedByOther(CPlayer *pPlayer)
 	return false;
 }
 
-void 
-CGameControllerHideAndSeek::KillAllPlayers()
+void CGameControllerHideAndSeek::KillAllPlayers()
 {
 	for(CPlayer *pPlayer : GameServer()->m_apPlayers)
 	{
@@ -343,8 +330,7 @@ CGameControllerHideAndSeek::KillAllPlayers()
 	}
 }
 
-void 
-CGameControllerHideAndSeek::SetSkin(CPlayer *pPlayer)
+void CGameControllerHideAndSeek::SetSkin(CPlayer *pPlayer)
 {
 	if(!pPlayer)
 		return;
@@ -365,8 +351,7 @@ CGameControllerHideAndSeek::SetSkin(CPlayer *pPlayer)
 
 	char aBuf[16];
 	pPlayer->m_SkinInfoManager.SkinName(aBuf, sizeof(aBuf));
-	if(str_comp(aBuf, Config()->m_SvSeekerSkin) == 0 
-		|| str_comp(aBuf, Config()->m_SvHiddenSkin) == 0)
+	if(str_comp(aBuf, Config()->m_SvSeekerSkin) == 0 || str_comp(aBuf, Config()->m_SvHiddenSkin) == 0)
 	{
 		pPlayer->m_SkinInfoManager.SetSkinName(ESkinPrio::HIGH, "default");
 		return;
@@ -375,9 +360,8 @@ CGameControllerHideAndSeek::SetSkin(CPlayer *pPlayer)
 	pPlayer->m_SkinInfoManager.UnsetAll(ESkinPrio::HIGH);
 }
 
-bool
-CGameControllerHideAndSeek::OnFireWeapon(
-	CCharacter &Character, int &Weapon, vec2 &Direction, vec2 &MouseTarget, vec2 &ProjStartPos) 
+bool CGameControllerHideAndSeek::OnFireWeapon(
+	CCharacter &Character, int &Weapon, vec2 &Direction, vec2 &MouseTarget, vec2 &ProjStartPos)
 {
 	CPlayer *pPlayer = Character.GetPlayer();
 	if(pPlayer && m_aSkillSets[pPlayer->GetCid()].OnFireWeapon(Character, Weapon, Direction, MouseTarget, ProjStartPos))
@@ -386,9 +370,8 @@ CGameControllerHideAndSeek::OnFireWeapon(
 	return CGameControllerDDRace::OnFireWeapon(Character, Weapon, Direction, MouseTarget, ProjStartPos);
 }
 
-bool 
-CGameControllerHideAndSeek::SkipDamage(
-	int Dmg, int From, int Weapon, const CCharacter *pCharacter, bool &ApplyForce) 
+bool CGameControllerHideAndSeek::SkipDamage(
+	int Dmg, int From, int Weapon, const CCharacter *pCharacter, bool &ApplyForce)
 {
 	const CPlayer *pPlayer = GetPlayerOrNullptr(From);
 	if(m_GameState == RUNNING || m_GameState == COUNTING)
@@ -401,11 +384,9 @@ CGameControllerHideAndSeek::SkipDamage(
 	return true;
 }
 
-bool 
-CGameControllerHideAndSeek::OnCharacterTakeDamage(
-	vec2 &Force, int &Dmg, int &From, int &Weapon, CCharacter &Character) 
+bool CGameControllerHideAndSeek::OnCharacterTakeDamage(
+	vec2 &Force, int &Dmg, int &From, int &Weapon, CCharacter &Character)
 {
-	
 	bool ApplyForce = false;
 
 	if(SkipDamage(Dmg, From, Weapon, &Character, ApplyForce))
@@ -422,20 +403,17 @@ CGameControllerHideAndSeek::OnCharacterTakeDamage(
 	return ApplyForce;
 }
 
-void 
-CGameControllerHideAndSeek::OnWeaponPickup(CCharacter &Character, int Weapon)
+void CGameControllerHideAndSeek::OnWeaponPickup(CCharacter &Character, int Weapon)
 {
 	CPlayer *pPlayer = Character.GetPlayer();
 	if(pPlayer)
-		m_aSkillSets[pPlayer->GetCid()].OnWeaponPickup(Character ,Weapon);	
+		m_aSkillSets[pPlayer->GetCid()].OnWeaponPickup(Character, Weapon);
 }
 
-void 
-CGameControllerHideAndSeek::HandleCharacterTiles(
+void CGameControllerHideAndSeek::HandleCharacterTiles(
 	CCharacter *pChr, int MapIndex)
 {
-	if(pChr && pChr->GetPlayer() 
-		&& GameServer()->Collision()->GetSwitchType(MapIndex) == TILE_FREEZE)
+	if(pChr && pChr->GetPlayer() && GameServer()->Collision()->GetSwitchType(MapIndex) == TILE_FREEZE)
 	{
 		if(!pChr->GetPlayer()->m_Seeker)
 		{
@@ -445,30 +423,27 @@ CGameControllerHideAndSeek::HandleCharacterTiles(
 	}
 }
 
-bool 
-CGameControllerHideAndSeek::ForceNetworkClipping(
-	const CEntity *pEntity, int SnappingClient, vec2 CheckPos) 
+bool CGameControllerHideAndSeek::ForceNetworkClipping(
+	const CEntity *pEntity, int SnappingClient, vec2 CheckPos)
 {
 	auto CallParent = [this, pEntity, SnappingClient, CheckPos]() {
 		return CGameControllerDDRace::ForceNetworkClipping(
-			pEntity, SnappingClient, CheckPos
-		);
+			pEntity, SnappingClient, CheckPos);
 	};
 
-    const CCharacter *pChr = dynamic_cast<const CCharacter*>(pEntity);
+	const CCharacter *pChr = dynamic_cast<const CCharacter *>(pEntity);
 	if(!pChr || !pChr->GetPlayer())
 		return CallParent();
 
-    if(pChr->GetPlayer()->GetCid() != SnappingClient)
+	if(pChr->GetPlayer()->GetCid() != SnappingClient)
 	{
 		const CPlayer *pPlayer = GameServer()->m_apPlayers[SnappingClient];
 		if(!pPlayer)
 			return CallParent();
-			
-		if(m_GameState == COUNTING && pPlayer->m_Seeker 
-			&& !pChr->GetPlayer()->m_Seeker)
+
+		if(m_GameState == COUNTING && pPlayer->m_Seeker && !pChr->GetPlayer()->m_Seeker)
 		{
-			return true;	
+			return true;
 		}
 		if(pPlayer->m_Seeker)
 		{
@@ -484,13 +459,11 @@ int CGameControllerHideAndSeek::SnapGameInfoExFlags2(int SnappingClient, int DDR
 	return GAMEINFOFLAG2_HUD_AMMO | GAMEINFOFLAG2_HUD_HEALTH_ARMOR;
 }
 
-void 
-CGameControllerHideAndSeek::SeekerAbility(CPlayer *pPlayer)
+void CGameControllerHideAndSeek::SeekerAbility(CPlayer *pPlayer)
 {
 }
 
-void 
-CGameControllerHideAndSeek::MakeRandomSeeker(int Count)
+void CGameControllerHideAndSeek::MakeRandomSeeker(int Count)
 {
 	int aPlayingIds[MAX_CLIENTS] = {-1};
 	int Players = 0;
@@ -518,7 +491,7 @@ CGameControllerHideAndSeek::MakeRandomSeeker(int Count)
 	if(!m_vLastSeekersIds.empty() && aPlayingIds[0] < 0)
 	{
 		m_vLastSeekersIds.clear();
-		MakeRandomSeeker(Count); 
+		MakeRandomSeeker(Count);
 		return;
 	}
 
