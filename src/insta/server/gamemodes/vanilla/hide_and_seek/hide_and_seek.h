@@ -27,6 +27,8 @@ public:
 	void OnInit() override;
 	void Tick() override;
 	void OnCharacterSpawn(class CCharacter *pChr) override;
+	void OnPlayerDisconnect(class CPlayer *pPlayer, const char *pReason) override;
+	void OnWeaponPickup(class CCharacter &Character, int Weapon) override;
 	bool SkipDamage(int Dmg, int From, int Weapon, const CCharacter *pCharacter, bool &ApplyForce) override;
 	bool OnCharacterTakeDamage(vec2 &Force, int &Dmg, int &From, int &Weapon, CCharacter &Character) override;
 	bool OnFireWeapon(CCharacter &Character, int &Weapon, vec2 &Direction, vec2 &MouseTarget, vec2 &ProjStartPos) override;
@@ -35,6 +37,10 @@ public:
 private:
 
 	int m_CurTime;
+
+	CSkillSet m_aSkillSets[MAX_CLIENTS];
+	// drops all skills and gives the ones of the current role
+	void ResetSkills(const class CPlayer *pPlayer);
 
 	std::vector<int> m_vSeekerIds; //TODO: In future we need one more seekers
 	std::vector<int> m_vLastSeekersIds;

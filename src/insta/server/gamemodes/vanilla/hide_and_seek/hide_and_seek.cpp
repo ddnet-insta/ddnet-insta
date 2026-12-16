@@ -1,5 +1,7 @@
 #include "hide_and_seek.h"
 
+#include "skills/skills.h"
+
 #include <base/str.h>
 
 #include <engine/shared/config.h>
@@ -46,12 +48,32 @@ CGameControllerHideAndSeek::OnCharacterSpawn(class CCharacter *pChr)
 	// give default weapons
 	pChr->GiveWeapon(WEAPON_HAMMER, false, -1);
 	pChr->GiveWeapon(WEAPON_GUN, false, -1);
+	if(m_GameState == STARTING || m_GameState == RUNNING)
+		if(pChr->GetPlayer())
+			ResetSkills(pChr->GetPlayer());
+
 	if(m_GameState == RUNNING)
 	{
 		pChr->Pause(true);
 		if(pChr->GetPlayer())
 			pChr->GetPlayer()->Pause(CPlayer::PAUSE_SPEC, true);
 	}
+}
+
+void 
+CGameControllerHideAndSeek::OnPlayerDisconnect(class CPlayer *pPlayer, const char *pReason)
+{
+	m_aSkillSets[pPlayer->GetCid()].Clear();
+	CGameControllerDDRace::OnPlayerDisconnect(pPlayer, pReason);
+}
+
+void 
+CGameControllerHideAndSeek::ResetSkills(const CPlayer *pPlayer)
+{
+	CSkillSet &SkillSet = m_aSkillSets[pPlayer->GetCid()];
+	SkillSet.Clear();
+	SkillSet.Give<CGunSkill>(*pPlayer, WEAPON_GUN, Config()->m_SvAbilityCoolDown);
+	SkillSet.Give<CHammerSkill>(*pPlayer, WEAPON_HAMMER, -1);
 }
 
 void 
@@ -69,13 +91,16 @@ CGameControllerHideAndSeek::Tick()
 
 		SetSkin(pPlayer);
 
-		if(!pPlayer->GetCharacter())
+		CCharacter *pChr = pPlayer->GetCharacter();
+		if(!pChr)
 			continue;
 
-		const float TotalTicks = Server()->TickSpeed() * Config()->m_SvAbilityCoolDown;
-		const int PassedTicks = Server()->Tick() - pPlayer->m_LastUseAbilityTick;
-		const int Armor = static_cast<int>((PassedTicks / TotalTicks) * 10.0f);
-		pPlayer->GetCharacter()->SetArmor(Armor);
+		CSkillSet &SkillSet = m_aSkillSets[pPlayer->GetCid()];
+		SkillSet.OnTick(*pChr);
+
+		float Progress = SkillSet.CooldownProgress(pChr->GetActiveWeapon(), Server()->Tick());
+
+		pChr->SetArmor(static_cast<int>(Progress * 10.0f));
 	}
 
 	if(m_GameState == WAITING)
@@ -93,7 +118,7 @@ CGameControllerHideAndSeek::Tick()
 	}
 	if(m_GameState == STARTING)
 	{
-		if(((Server()->Tick() - m_StartStartingTick) / Server()->TickSpeed()) >= m_StartingTime)
+		if(((Server()->Tick() - m_StartStartingTick) * Server()->TickSpeed()) >= m_StartingTime)
 		{
 			MakeRandomSeeker(Config()->m_SvNumSeekers);
 
@@ -215,8 +240,7 @@ CGameControllerHideAndSeek::EndRound()
 		{
 			pPlayer->m_Seeker = false;
 			pPlayer->m_LastUseAbilityTick = 0;
-			pPlayer->m_Hidden = false;
-			pPlayer->m_HideTime = 0;
+			ResetSkills(pPlayer);
 		} 
 	m_vSeekerIds.clear();
 }
@@ -355,25 +379,11 @@ bool
 CGameControllerHideAndSeek::OnFireWeapon(
 	CCharacter &Character, int &Weapon, vec2 &Direction, vec2 &MouseTarget, vec2 &ProjStartPos) 
 {
-	if(Weapon == WEAPON_GUN && Character.GetPlayer() && !Character.GetPlayer()->m_Seeker)
-	{
-		if(Character.GetPlayer() && Server()->Tick() - Character.GetPlayer()->m_LastUseAbilityTick < Config()->m_SvAbilityCoolDown * Server()->TickSpeed())
-			return CGameControllerBasePvp::OnFireWeapon(Character, Weapon, Direction, MouseTarget, ProjStartPos);
-		Character.GetPlayer()->m_HideTime = 3 * Server()->TickSpeed();
-		GameServer()->CreateSound(Character.GetPos(), SOUND_PLAYER_PAIN_LONG);
-		Character.GetPlayer()->m_LastUseAbilityTick = Server()->Tick();
+	CPlayer *pPlayer = Character.GetPlayer();
+	if(pPlayer && m_aSkillSets[pPlayer->GetCid()].OnFireWeapon(Character, Weapon, Direction, MouseTarget, ProjStartPos))
 		return true;
-	}
 
-	if(Weapon == WEAPON_GUN && Character.GetPlayer() && Character.GetPlayer()->m_Seeker)
-	{
-		if(Character.GetPlayer() && Server()->Tick() - Character.GetPlayer()->m_LastUseAbilityTick < Config()->m_SvAbilityCoolDown * Server()->TickSpeed())
-			return CGameControllerBasePvp::OnFireWeapon(Character, Weapon, Direction, MouseTarget, ProjStartPos);
-		SeekerAbility(Character.GetPlayer());
-		return true;
-	}
-
-	return CGameControllerBasePvp::OnFireWeapon(Character, Weapon, Direction, MouseTarget, ProjStartPos);
+	return CGameControllerDDRace::OnFireWeapon(Character, Weapon, Direction, MouseTarget, ProjStartPos);
 }
 
 bool 
@@ -395,6 +405,7 @@ bool
 CGameControllerHideAndSeek::OnCharacterTakeDamage(
 	vec2 &Force, int &Dmg, int &From, int &Weapon, CCharacter &Character) 
 {
+	
 	bool ApplyForce = false;
 
 	if(SkipDamage(Dmg, From, Weapon, &Character, ApplyForce))
@@ -402,30 +413,22 @@ CGameControllerHideAndSeek::OnCharacterTakeDamage(
 		Dmg = 0;
 	}
 
-	CPlayer *pPlayer = GetPlayerOrNullptr(From);
-	if(!pPlayer || !Character.GetPlayer())
-		return ApplyForce;
+	for(const auto *pPlayer : GameServer()->m_apPlayers)
+	{
+		if(pPlayer)
+			return m_aSkillSets[pPlayer->GetCid()].OnCharacterTakeDamage(Force, Dmg, From, Weapon, Character);
+	}
 
-	if(Weapon == WEAPON_HAMMER 
-		&& pPlayer->m_Seeker 
-		&& !Character.GetPlayer()->m_Seeker)
-	{
-		if(!Character.IsPaused())
-		{
-			pPlayer->IncrementScore();
-			Character.Pause(true);
-			Character.GetPlayer()->Pause(CPlayer::PAUSE_SPEC, true);
-			SendDeathInfoMessage(&Character, pPlayer->GetCid(), Weapon, 0);
-			SendDeathEvent(&Character, pPlayer->GetCid(), Weapon);
-		}
-	}
-	if(Weapon == WEAPON_SHOTGUN && pPlayer->m_Seeker)
-	{
-		Character.Freeze(1);
-	}
 	return ApplyForce;
 }
 
+void 
+CGameControllerHideAndSeek::OnWeaponPickup(CCharacter &Character, int Weapon)
+{
+	CPlayer *pPlayer = Character.GetPlayer();
+	if(pPlayer)
+		m_aSkillSets[pPlayer->GetCid()].OnWeaponPickup(Character ,Weapon);	
+}
 
 void 
 CGameControllerHideAndSeek::HandleCharacterTiles(
@@ -447,13 +450,13 @@ CGameControllerHideAndSeek::ForceNetworkClipping(
 	const CEntity *pEntity, int SnappingClient, vec2 CheckPos) 
 {
 	auto CallParent = [this, pEntity, SnappingClient, CheckPos]() {
-		return CGameControllerBasePvp::ForceNetworkClipping(
+		return CGameControllerDDRace::ForceNetworkClipping(
 			pEntity, SnappingClient, CheckPos
 		);
 	};
 
     const CCharacter *pChr = dynamic_cast<const CCharacter*>(pEntity);
-	if(!pChr || !pChr->GetPlayer() || SnappingClient < 0)
+	if(!pChr || !pChr->GetPlayer())
 		return CallParent();
 
     if(pChr->GetPlayer()->GetCid() != SnappingClient)
@@ -476,56 +479,14 @@ CGameControllerHideAndSeek::ForceNetworkClipping(
 	return CallParent();
 }
 
+int CGameControllerHideAndSeek::SnapGameInfoExFlags2(int SnappingClient, int DDRaceFlags)
+{
+	return GAMEINFOFLAG2_HUD_AMMO | GAMEINFOFLAG2_HUD_HEALTH_ARMOR;
+}
+
 void 
 CGameControllerHideAndSeek::SeekerAbility(CPlayer *pPlayer)
 {
-	if(!pPlayer)
-		return;
-
-	CCharacter *pChr = pPlayer->GetCharacter();
-	if(!pChr)
-		return;
-
-	CPlayer *pClosest = nullptr;
-	float MinDist = 999999.0f;
-	vec2 Pos = pChr->GetPos();
-
-	for(CPlayer *p : GameServer()->m_apPlayers)
-	{
-		if(!p || p->m_Seeker || !p->IsPlaying() || !p->GetCharacter() || p->IsPaused())
-			continue;
-		
-		float Dist = distance(p->GetCharacter()->GetPos(), Pos);
-		if(Dist < MinDist)
-		{
-			MinDist = Dist;
-			pClosest = p;
-		}
-	}
-
-	if(pClosest)
-	{
-		GameServer()->CreatePlayerSpawn(pClosest->GetCharacter()->GetPos());
-		GameServer()->CreateSound(pClosest->GetCharacter()->GetPos(), SOUND_NINJA_FIRE);
-		
-		vec2 TargetPos = pClosest->GetCharacter()->GetPos();
-		vec2 NewDirection = normalize(TargetPos - pChr->GetPos());
-		
-		new CVanillaProjectile(
-			pChr->GameWorld(),
-			WEAPON_SHOTGUN, //Type
-			pPlayer->GetCid(), //Owner
-			pChr->GetPos(), //Pos
-			NewDirection, //Dir
-			999, //Span
-			false, //Freeze
-			false, //Explosive
-			-1, //SoundImpact
-			NewDirection //InitDir
-		);
-		
-		pChr->GetPlayer()->m_LastUseAbilityTick = Server()->Tick();
-	}
 }
 
 void 
@@ -550,7 +511,7 @@ CGameControllerHideAndSeek::MakeRandomSeeker(int Count)
 			continue;
 		}
 
-		if(!pPlayer->m_IsDead && pPlayer->IsPlaying())
+		if(!pPlayer->m_IsDead)
 			aPlayingIds[Players++] = pPlayer->GetCid();
 	}
 

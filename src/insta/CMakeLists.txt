@@ -142,6 +142,12 @@ function(insta_patch_server)
       gamemodes/vanilla/fly/fly.h
       gamemodes/vanilla/hide_and_seek/hide_and_seek.cpp
       gamemodes/vanilla/hide_and_seek/hide_and_seek.h
+      gamemodes/vanilla/hide_and_seek/skills/skill.h
+      gamemodes/vanilla/hide_and_seek/skills/skill.cpp
+      gamemodes/vanilla/hide_and_seek/skills/skill_set.h
+      gamemodes/vanilla/hide_and_seek/skills/skill_set.cpp
+      gamemodes/vanilla/hide_and_seek/skills/skills.h
+      gamemodes/vanilla/hide_and_seek/skills/skills.cpp
       gamemodes/vanilla/tsmash/tsmash.cpp
       gamemodes/vanilla/tsmash/tsmash.h
       ip_storage.cpp
