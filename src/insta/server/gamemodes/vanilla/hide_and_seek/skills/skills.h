@@ -30,7 +30,7 @@ private:
 	static constexpr int PROJECTILE_LIFE_TICKS = 999;
 	static constexpr int DURATION_SECONDS = 3;
 	int m_Shots = 0;
-	int m_Closest = -1;
+	const class CCharacter *m_pClosest = nullptr;
 
 	EActivation SeekerActivate(CCharacter &Character, vec2 &Direction, vec2 &MouseTarget, vec2 &ProjStartPos);
 	EActivation HiderActivate(CCharacter &Character, vec2 &Direction, vec2 &MouseTarget, vec2 &ProjStartPos);

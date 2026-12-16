@@ -32,8 +32,9 @@ CGameControllerHideAndSeek::CGameControllerHideAndSeek(
 
 	m_pStatsTable = "hide_and_seek";
 	m_pExtraColumns = nullptr; // new CHideAndSeekColumns();
-	m_pSqlStats->SetExtraColumns(m_pExtraColumns);
-	m_pSqlStats->CreateTable(m_pStatsTable);
+
+	//	m_pSqlStats->SetExtraColumns(m_pExtraColumns);
+	//	m_pSqlStats->CreateTable(m_pStatsTable);
 
 	m_StartingTime = 10;
 }
@@ -47,9 +48,9 @@ void CGameControllerHideAndSeek::OnCharacterSpawn(class CCharacter *pChr)
 	// give default weapons
 	pChr->GiveWeapon(WEAPON_HAMMER, false, -1);
 	pChr->GiveWeapon(WEAPON_GUN, false, -1);
-	if(m_GameState == STARTING || m_GameState == RUNNING)
-		if(pChr->GetPlayer())
-			ResetSkills(pChr->GetPlayer());
+
+	if(pChr->GetPlayer())
+		ResetSkills(pChr->GetPlayer());
 
 	if(m_GameState == RUNNING)
 	{
@@ -73,7 +74,7 @@ void CGameControllerHideAndSeek::ResetSkills(const CPlayer *pPlayer)
 	SkillSet.Give<CHammerSkill>(*pPlayer, WEAPON_HAMMER, -1);
 }
 
-void CGameControllerHideAndSeek::OnInit()
+void CGameControllerHideAndSeek::OnInit(bool ServerStart)
 {
 }
 

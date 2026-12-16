@@ -1,6 +1,8 @@
 #ifndef GAME_SERVER_GAMEMODES_HIDE_AND_SEEK_HIDE_AND_SEEK_H
 #define GAME_SERVER_GAMEMODES_HIDE_AND_SEEK_HIDE_AND_SEEK_H
 
+#include "skills/skill_set.h"
+
 #include <game/server/gamemodes/ddrace/ddrace/ddrace.h>
 
 #include <random>
@@ -23,7 +25,7 @@ public:
 
 	int SnapGameInfoExFlags2(int SnappingClient, int DDRaceFlags) override;
 
-	void OnInit() override;
+	void OnInit(bool ServerStart) override;
 	void Tick() override;
 	void OnCharacterSpawn(class CCharacter *pChr) override;
 	void OnPlayerDisconnect(class CPlayer *pPlayer, const char *pReason) override;
@@ -50,8 +52,8 @@ private:
 	int m_StartCountigTick;
 
 	int m_StartRoundTick;
-	void StartRound();
-	void EndRound();
+	void StartRound() override;
+	void EndRound() override;
 	bool DoEndRound();
 
 	void KillAllPlayers();

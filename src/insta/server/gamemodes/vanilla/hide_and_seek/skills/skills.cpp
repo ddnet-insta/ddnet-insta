@@ -91,7 +91,7 @@ CBaseSkill::EActivation CGunSkill::SeekerActivate(CCharacter &Character, vec2 &D
 	Character.GameServer()->CreateSound(pClosest->GetPos(), SOUND_NINJA_FIRE);
 
 	m_Shots += 5;
-	m_Closest = pClosest->GetId();
+	m_pClosest = pClosest;
 
 	return EActivation::REPLACE_SHOT;
 }
@@ -101,15 +101,11 @@ void CGunSkill::Update(CCharacter &Character)
 	if(m_Shots > 0 && m_Seeker)
 	{
 		const vec2 Pos = Character.GetPos();
-		const CPlayer *pPlayer = Character.GameServer()->m_pController->GetPlayerOrNullptr(m_Closest);
-		if(!pPlayer)
+
+		if(m_pClosest == nullptr)
 			return;
 
-		const CCharacter *pClosest = pPlayer->GetCharacter();
-		if(!pClosest)
-			return;
-
-		const vec2 Direction = normalize(pClosest->GetPos() - Pos);
+		const vec2 Direction = normalize(m_pClosest->GetPos() - Pos);
 		const vec2 ProjStartPos = Pos + Direction * Character.GetProximityRadius() * 0.75;
 
 		new CProjectile(
@@ -122,7 +118,7 @@ void CGunSkill::Update(CCharacter &Character)
 			false, // Freeze
 			false, // Explosive
 			-1, // SoundImpact
-			pClosest->GetPos() - Pos // InitDir
+			m_pClosest->GetPos() - Pos // InitDir
 		);
 
 		Character.GameServer()->CreateSound(Pos, SOUND_GUN_FIRE); // NOLINT(clang-analyzer-unix.Malloc)
