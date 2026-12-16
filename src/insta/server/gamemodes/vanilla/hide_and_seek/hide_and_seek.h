@@ -1,11 +1,11 @@
 #ifndef GAME_SERVER_GAMEMODES_HIDE_AND_SEEK_HIDE_AND_SEEK_H
 #define GAME_SERVER_GAMEMODES_HIDE_AND_SEEK_HIDE_AND_SEEK_H
 
-#include <insta/server/gamemodes/base_pvp/base_pvp.h>
+#include <game/server/gamemodes/ddrace/ddrace/ddrace.h>
 
 #include <random>
 
-class CGameControllerHideAndSeek : public CGameControllerBasePvp
+class CGameControllerHideAndSeek : public CGameControllerDDRace
 {
 public:
 	enum EGameState : int
@@ -20,6 +20,9 @@ public:
 
 	CGameControllerHideAndSeek(CGameContext *pGameServer);
 	~CGameControllerHideAndSeek() override;
+
+
+	int SnapGameInfoExFlags2(int SnappingClient, int DDRaceFlags) override;
 
 	void OnInit() override;
 	void Tick() override;

@@ -18,7 +18,7 @@ CGameControllerHideAndSeek::M_S_RANDOM_ENGINE(std::random_device{}());
 
 CGameControllerHideAndSeek::CGameControllerHideAndSeek(
 	CGameContext *pGameServer) :
-	CGameControllerBasePvp(pGameServer)
+	CGameControllerDDRace(pGameServer)
 {
 	// if you do not need team red/blue or the red and blue flag from ctf
 	// just do m_GameFlags = 0;
@@ -41,7 +41,7 @@ CGameControllerHideAndSeek::~CGameControllerHideAndSeek() = default;
 void 
 CGameControllerHideAndSeek::OnCharacterSpawn(class CCharacter *pChr)
 {
-	CGameControllerBasePvp::OnCharacterSpawn(pChr);
+	CGameControllerDDRace::OnCharacterSpawn(pChr);
 
 	// give default weapons
 	pChr->GiveWeapon(WEAPON_HAMMER, false, -1);
