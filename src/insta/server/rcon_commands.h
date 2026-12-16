@@ -27,6 +27,11 @@ CONSOLE_COMMAND("swap_teams", "", CFGFLAG_SERVER, ConSwapTeams, this, "Swap the 
 CONSOLE_COMMAND("swap_teams_random", "", CFGFLAG_SERVER, ConSwapTeamsRandom, this, "Swap the current teams or not (random chance)")
 CONSOLE_COMMAND("force_teambalance", "", CFGFLAG_SERVER, ConForceTeamBalance, this, "Force team balance")
 
+CONSOLE_COMMAND("add_password", "r[password]", CFGFLAG_SERVER, ConAddPassword, this, "add another password in addition to the \"password\" config")
+CONSOLE_COMMAND("remove_password", "r[password]", CFGFLAG_SERVER, ConRemovePassword, this, "remove password added with \"add_password\"")
+CONSOLE_COMMAND("clear_passwords", "", CFGFLAG_SERVER, ConClearPasswords, this, "remove all passwords added with \"add_password\"")
+CONSOLE_COMMAND("list_passwords", "", CFGFLAG_SERVER, ConListPasswords, this, "list passwords added with \"add_password\"")
+
 CONSOLE_COMMAND("add_map_to_pool", "s[map name]", CFGFLAG_SERVER, ConAddMapToPool, this, "Can be picked by random_map_from_pool command (entries can be duplicated to increase chance)")
 CONSOLE_COMMAND("clear_map_pool", "", CFGFLAG_SERVER, ConClearMapPool, this, "Clears pool used by random_map_from_pool command")
 CONSOLE_COMMAND("random_map_from_pool", "", CFGFLAG_SERVER, ConRandomMapFromPool, this, "Changes to random map from pool (see add_map_to_pool)")
@@ -40,7 +45,21 @@ CONSOLE_COMMAND("known_antibot", "", CFGFLAG_SERVER, ConKnownAntibot, this, "run
 CONSOLE_COMMAND("kick_events_antibot", "s[comma sep event ids]", CFGFLAG_SERVER, ConKickEventsAntibot, this, "runs the antibot command kick_events (depends on antibob antibot module)")
 
 CONSOLE_COMMAND("redirect", "v[victim] i[port]", CFGFLAG_SERVER, CServer::ConRedirect, Server(), "Redirect client to given port use victim \"all\" to redirect all but your self")
+CONSOLE_COMMAND("dump_coords", "v[victim]", CFGFLAG_SERVER, ConDumpCoords, this, "Dump coordinates of a player or all players")
 CONSOLE_COMMAND("deep_jailid", "v[victim] i[minutes]", CFGFLAG_SERVER, ConDeepJailId, this, "deep freeze (undeep tile works) will be restored on respawn and reconnect")
 CONSOLE_COMMAND("deep_jailip", "s[ip] i[minutes]", CFGFLAG_SERVER, ConDeepJailIp, this, "deep freeze (undeep tile works) will be restored on respawn and reconnect")
 CONSOLE_COMMAND("deep_jails", "", CFGFLAG_SERVER, ConDeepJails, this, "list all perma deeped players deeped by deep_jailid and deep_jailip commands")
 CONSOLE_COMMAND("undeep_jail", "s[ip|entry]", CFGFLAG_SERVER, ConUndeepJail, this, "list all perma deeped players deeped by deep_jailid and deep_jailip commands")
+
+CONSOLE_COMMAND("acc_list", "?s[search]", CFGFLAG_SERVER, ConAccountList, this, "List account info of online players")
+CONSOLE_COMMAND("acc_set_password", "s[account username] s[new password]", CFGFLAG_SERVER, ConAccountForceSetPassword, this, "Set new password for given account. Useful if players forget theirs. Keeps player logged in.")
+CONSOLE_COMMAND("acc_logout", "s[account username]", CFGFLAG_SERVER, ConAccountForceLogout, this, "Force logout player on current server")
+CONSOLE_COMMAND("acc_lock", "s[account username]", CFGFLAG_SERVER, ConLockAccount, this, "Lock account and logout players logged in to it")
+CONSOLE_COMMAND("acc_unlock", "s[account username]", CFGFLAG_SERVER, ConUnlockAccount, this, "Unlock account")
+CONSOLE_COMMAND("acc_info", "s[account username]", CFGFLAG_SERVER, ConAccountInfo, this, "Get information about an account")
+CONSOLE_COMMAND("acc_status", "", CFGFLAG_SERVER, ConAccountStatus, this, "Get general account system status information")
+CONSOLE_COMMAND("acc_ratelimits", "v[victim]?s['reset']", CFGFLAG_SERVER, ConAccountRatelimits, this, "Show ratelimits for given victim, or reset them by passing 'reset'")
+CONSOLE_COMMAND("acc_displayname", "s[name]?s['delete']", CFGFLAG_SERVER, ConAccountDisplayname, this, "Check which account claimed the given displayname and also unclaim it when passing 'delete'")
+
+CONSOLE_COMMAND("add_unclaimable_name", "s[name]", CFGFLAG_SERVER, ConAddUnclaimableName, this, "Exclude given name from /claimname chat command")
+CONSOLE_COMMAND("remove_unclaimable_name", "s[name]", CFGFLAG_SERVER, ConRemoveUnclaimableName, this, "Make given name available to /claimname chat command")

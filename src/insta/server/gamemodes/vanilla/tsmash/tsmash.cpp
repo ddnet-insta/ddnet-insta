@@ -15,23 +15,24 @@
 class CParticleCircle : public CEntity
 {
 private:
-	int m_aParticles[5];
+	std::optional<int> m_aParticles[5];
 	static constexpr float RADIUS = 30.0f;
 	const int m_ClientId;
 
 public:
 	CParticleCircle(CGameWorld *pGameWorld, int ClientId, int Amount) :
-		CEntity(pGameWorld, CGameWorld::ENTTYPE_PROJECTILE, vec2(0.0f, 0.0f), RADIUS), m_ClientId(ClientId)
+		CEntity(pGameWorld, CGameWorld::ENTTYPE_PROJECTILE, false, vec2(0.0f, 0.0f), RADIUS), m_ClientId(ClientId)
 	{
-		for(int &Particle : m_aParticles)
+		for(std::optional<int> &Particle : m_aParticles)
 			Particle = Server()->SnapNewId();
 		m_Number = Amount;
 		GameWorld()->InsertEntity(this);
 	}
 	~CParticleCircle() override
 	{
-		for(const int &Particle : m_aParticles)
-			Server()->SnapFreeId(Particle);
+		for(const std::optional<int> &Particle : m_aParticles)
+			if(Particle.has_value())
+				Server()->SnapFreeId(Particle.value());
 	}
 	void Tick() override
 	{
@@ -48,21 +49,21 @@ public:
 		const float Tick = (float)Server()->Tick() / 8.0f * (float)m_Number;
 		for(int i = 0; i < (int)std::size(m_aParticles); ++i)
 		{
-			const int &Particle = m_aParticles[i];
+			const std::optional<int> &Particle = m_aParticles[i];
+			if(!Particle.has_value())
+				continue;
 
 			float Angle = (float)i / (float)std::size(m_aParticles) * (2.0f * pi) + Tick;
 			vec2 Pos = m_Pos + direction(Angle) * RADIUS;
 
-			CNetObj_Projectile *pObj = Server()->SnapNewItem<CNetObj_Projectile>(Particle);
-			if(!pObj)
-				return;
-
-			pObj->m_X = Pos.x;
-			pObj->m_Y = Pos.y;
-			pObj->m_VelX = 0;
-			pObj->m_VelY = 0;
-			pObj->m_Type = WEAPON_HAMMER;
-			pObj->m_StartTick = Server()->Tick();
+			CNetObj_Projectile Obj = {};
+			Obj.m_X = Pos.x;
+			Obj.m_Y = Pos.y;
+			Obj.m_VelX = 0;
+			Obj.m_VelY = 0;
+			Obj.m_Type = WEAPON_HAMMER;
+			Obj.m_StartTick = Server()->Tick();
+			Server()->SnapNewItem(Particle.value(), Obj);
 		}
 	}
 };
@@ -145,8 +146,8 @@ CGameControllerTsmash::CGameControllerTsmash(class CGameContext *pGameServer, bo
 
 	m_pStatsTable = Teams ? "ttsmash" : "tsmash";
 	m_pExtraColumns = nullptr;
-	m_pSqlStats->SetExtraColumns(m_pExtraColumns);
-	m_pSqlStats->CreateTable(m_pStatsTable);
+	Db()->Stats()->SetExtraColumns(m_pExtraColumns);
+	Db()->Stats()->CreateTable(m_pStatsTable);
 }
 
 CGameControllerTsmash::~CGameControllerTsmash() = default;
@@ -263,7 +264,7 @@ bool CGameControllerTsmash::DecreaseHealthAndKill(int Dmg, int From, int Weapon,
 bool CGameControllerTsmash::CanSelfkill(CPlayer *pPlayer, char *pErrorReason, int ErrorReasonSize)
 {
 	if(pErrorReason)
-		str_copy(pErrorReason, "Self kill is disabled", ErrorReasonSize);
+		str_copy(pErrorReason, "Self kill is disabled in tsmash", ErrorReasonSize);
 	return false;
 }
 

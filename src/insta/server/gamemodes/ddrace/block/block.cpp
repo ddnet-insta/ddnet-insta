@@ -1,7 +1,5 @@
 #include "block.h"
 
-#include <base/system.h>
-
 #include <engine/server.h>
 #include <engine/shared/config.h>
 
@@ -26,8 +24,8 @@ CGameControllerBlock::CGameControllerBlock(class CGameContext *pGameServer) :
 
 	m_pStatsTable = "block";
 	m_pExtraColumns = nullptr;
-	m_pSqlStats->SetExtraColumns(m_pExtraColumns);
-	m_pSqlStats->CreateTable(m_pStatsTable);
+	Db()->Stats()->SetExtraColumns(m_pExtraColumns);
+	Db()->Stats()->CreateTable(m_pStatsTable);
 }
 
 CGameControllerBlock::~CGameControllerBlock() = default;
@@ -55,7 +53,7 @@ void CGameControllerBlock::OnCharacterSpawn(class CCharacter *pChr)
 
 	// give default weapons
 	pChr->GiveWeapon(WEAPON_HAMMER, false, -1);
-	pChr->GiveWeapon(WEAPON_GUN, false, 10);
+	pChr->GiveWeapon(WEAPON_GUN, false, -1);
 }
 
 void CGameControllerBlock::Tick()
@@ -63,6 +61,11 @@ void CGameControllerBlock::Tick()
 	for(CPlayer *pPlayer : GameServer()->m_apPlayers)
 	{
 		if(!pPlayer)
+			continue;
+		CCharacter *pChr = pPlayer->GetCharacter();
+		if(!pChr)
+			continue;
+		if(pChr->m_FreezeTime)
 			continue;
 
 		pPlayer->ResetLastToucherAfterSeconds(3);
@@ -116,6 +119,7 @@ void CGameControllerBlock::OnCharacterDeathImpl(CCharacter *pVictim, int Killer,
 
 	if(pKiller && pKiller != pVictim->GetPlayer() && CountKill)
 	{
+		OnKill(pVictim->GetPlayer(), pKiller, LastToucher.value().m_Weapon);
 		CGameControllerBasePvp::OnCharacterDeathImpl(
 			pVictim,
 			pKiller->GetCid(),

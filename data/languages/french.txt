@@ -1151,9 +1151,6 @@ Tries to predict other entities to give a feel of low latency
 Tutorial
 == Tutoriel
 
-Can't find a Tutorial server
-== Impossible de trouver un serveur tutoriel
-
 Super
 == Super
 
@@ -1285,9 +1282,6 @@ Show jumps indicator
 Hook collision line
 == Ligne de collision du grapin
 
-A Tee
-== Un Tee
-
 Loading assets
 == Chargement des assets
 
@@ -1312,9 +1306,6 @@ Initializing map logic
 Sending initial client info
 == Envoi des informations initiales du client
 
-Uploading map data to GPU
-== Transfert des données de la map vers le GPU
-
 Loading menu images
 == Chargement des images de menu
 
@@ -1333,17 +1324,8 @@ Hook Collisions
 Hook collision line opacity
 == Opacité de la ligne de collision du grappin
 
-Colors of the hook collision line, in case of a possible collision with:
-== Couleurs de la ligne de collision du grappin, dans le cas d'une collision possible avec :
-
 Your movements are not taken into account when calculating the line colors
 == Vos mouvements ne sont pas pris en compte lors du calcul des couleurs de la ligne
-
-Nothing hookable
-== Rien d'accrochable
-
-Something hookable
-== Quelque chose d'accrochable
 
 Loading race demo files
 == Chargement des fichiers de demo de course
@@ -1435,9 +1417,6 @@ Are you sure that you want to delete the demo '%s'?
 
 Unable to delete the demo '%s'
 == Impossible de supprimer la démo '%s'
-
-Save power by lowering refresh rate (higher input latency)
-== Économiser la puissance en diminuant le taux de rafraîchissement (augmente la latence d'entrée)
 
 Open the settings file
 == Ouvrir le fichier de configuration
@@ -2000,6 +1979,12 @@ https://wiki.ddnet.org/wiki/Mapping
 English translation by the DDNet Team
 == French translation by lordskelethom, Ubu, Choupom, clecle226, SunnyPistache, Pipou, Chairn, T tee, NRK, Nouaa, Sucre, archimede67, Sukya, Emilcha and Yubel
 
+Add clan
+== Ajouter un clan
+
+Add friend
+== Ajouter aux amis
+
 [Graphics error]
 Out of VRAM. Try setting 'cl_skins_loaded_max' to a lower value or remove custom assets (skins, entities, etc.), especially those with high resolution.
 == 
@@ -2028,6 +2013,9 @@ Team successfully saved by %s. The database connection failed, using generated s
 Save failed!
 == 
 
+Hold Shift to be more precise.
+== 
+
 Auto-sync player camera
 == 
 
@@ -2054,12 +2042,19 @@ Active
 Loading maps…
 == 
 
+Dummy is not connected
+== 
+
 [Spectating]
 Following %d: %s
 == 
 
 [Spectating Camera Mode Icon]
 AUTO
+== 
+
+[Important alert message]
+Tap to dismiss…
 == 
 
 [Important alert message]
@@ -2081,6 +2076,12 @@ Server could not be started
 Loading map
 == 
 
+Initializing layers
+== 
+
+Joining Tutorial server
+== 
+
 There's an unsaved change in the touch controls editor, you might want to save it.
 == 
 
@@ -2088,6 +2089,33 @@ This name cannot be used for files and folders
 == 
 
 You will be disconnected from the server.
+== 
+
+Could not get server list from master server
+== 
+
+There are no Tutorial servers available
+== 
+
+Retrying…
+== 
+
+Error joining Tutorial server
+== 
+
+Could not find a Tutorial server. Check your internet connection.
+== 
+
+You're playing on a local server because no online Tutorial server could be found.\n\nYour record will only be saved locally.
+== 
+
+Could not find online Tutorial server.\nStarting and connecting to local server…
+== 
+
+Waiting for local server to stop…
+== 
+
+Waiting for local server to start…
 == 
 
 Error checking player name
@@ -2099,13 +2127,13 @@ Could not check for existing player with your name. Check your internet connecti
 Start and connect to local server
 == 
 
-Could not get server list from master server
+Error loading communities
 == 
 
-Add clan
+Click to remove this community from your favorites.
 == 
 
-Add friend
+Click to add this community to your favorites.
 == 
 
 [Demo playback]
@@ -2120,6 +2148,15 @@ Toggle auto camera
 == 
 
 Map size
+== 
+
+Refresh the demo list
+== 
+
+Open the selected folder
+== 
+
+Play the selected demo
 == 
 
 Are you sure that you want to disconnect and play this demo?
@@ -2289,6 +2326,10 @@ Active color
 Inactive color
 == 
 
+[Direct touch input]
+Relative aim
+== 
+
 Preview visibilities
 == 
 
@@ -2405,6 +2446,10 @@ Joystick Aim
 == 
 
 [Predefined touch button behaviors]
+Joystick Relative Aim
+== 
+
+[Predefined touch button behaviors]
 Joystick Fire
 == 
 
@@ -2445,6 +2490,9 @@ Virtual joystick which uses the active action.
 Virtual joystick which only aims without using an action.
 == 
 
+Virtual joystick which only aims and moves the mouse pointer relatively.
+== 
+
 Virtual joystick which always uses fire.
 == 
 
@@ -2475,28 +2523,7 @@ Demo player is currently active.
 The extra menu with the given number is activated.
 == 
 
-Saves file
-== 
-
-Open the saves file
-== 
-
-This skin name cannot be used.
-== 
-
-Skin could not be loaded due to an error. Check the local console for details.
-== 
-
-Skin could not be found.
-== 
-
-No skins match your filter criteria
-== 
-
-Show FPS
-== 
-
-Renders your frame rate in the top right
+Credits
 == 
 
 Show spectator cursor
@@ -2579,22 +2606,110 @@ Preview player's name plate
 Preview dummy's name plate
 == 
 
+Colors of the hook collision line:
+== 
+
+[Hook collision line color]
+When nothing is hookable
+== 
+
+[Hook collision line color]
+When something is hookable
+== 
+
+[Hook collision line color]
+When a Tee is hookable
+== 
+
+[Hook collision line color]
+Hook collision line tip
+== 
+
 Dragger Outline Color
 == 
 
 Dragger Inner Color
 == 
 
-Show background quads
+Teleport to cursor
 == 
 
-AntiPing: prediction margin
+Teleport dummy to cursor
 == 
 
 Scoreboard cursor
 == 
 
+Practice
+== 
+
+Show background quads
+== 
+
+Prediction margin
+== 
+
+Predict events (experimental)
+== 
+
+[AntiPing: predict other players]
+Off
+== 
+
+[AntiPing: predict other players]
+All
+== 
+
+[AntiPing: predict other players]
+Interact
+== 
+
+Always predict frozen players
+== 
+
+Update Rate
+== 
+
+Save power by lowering update rate (higher input latency)
+== 
+
+Saves file
+== 
+
+Open the saves file
+== 
+
+Show FPS
+== 
+
+Renders your frame rate in the top right
+== 
+
+No country flags match your filter criteria
+== 
+
+This skin name cannot be used.
+== 
+
+Skin could not be loaded due to an error. Check the local console for details.
+== 
+
+Skin could not be found.
+== 
+
+No skins match your filter criteria
+== 
+
+Join
+== 
+
 Download
+== 
+
+not bound
+== 
+
+Show cursor
 == 
 
 Unmute

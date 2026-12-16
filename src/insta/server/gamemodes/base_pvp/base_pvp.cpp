@@ -1,7 +1,7 @@
 #include "base_pvp.h"
 
 #include <base/log.h>
-#include <base/system.h>
+#include <base/logger.h>
 
 #include <engine/server/server.h>
 #include <engine/shared/config.h>
@@ -18,11 +18,11 @@
 #include <game/server/teams.h>
 #include <game/teamscore.h>
 
+#include <insta/server/db/stats.h>
 #include <insta/server/entities/ddnet_pvp/vanilla_projectile.h>
 #include <insta/server/entities/flag.h>
 #include <insta/server/enums.h>
 #include <insta/server/gamemodes/insta_core/insta_core.h>
-#include <insta/server/sql_stats.h>
 #include <insta/server/structs.h>
 
 #include <cstdint>
@@ -44,13 +44,13 @@ CGameControllerBasePvp::CGameControllerBasePvp(class CGameContext *pGameServer) 
 
 CGameControllerBasePvp::~CGameControllerBasePvp() = default;
 
-void CGameControllerBasePvp::OnInit()
+void CGameControllerBasePvp::OnInit(bool ServerStart)
 {
-	CGameControllerInstaCore::OnInit();
+	CGameControllerInstaCore::OnInit(ServerStart);
 
 	if(GameFlags() & GAMEFLAG_FLAGS)
 	{
-		m_pSqlStats->CreateFastcapTable();
+		Db()->Stats()->CreateFastcapTable();
 	}
 
 	// TODO: do not use IsDDRaceGameType() or IsVanillaGameType() for weapon configs
@@ -197,17 +197,19 @@ int CGameControllerBasePvp::SnapGameInfoExFlags(int SnappingClient, int DDRaceFl
 	if(!g_Config.m_SvAllowZoom) //ddnet-insta
 		Flags &= ~(GAMEINFOFLAG_ALLOW_ZOOM);
 
-	// ddnet clients do not predict sv_old_laser correctly
-	// https://github.com/ddnet/ddnet/issues/7589
-	if(g_Config.m_SvOldLaser)
-		Flags &= ~(GAMEINFOFLAG_PREDICT_DDRACE);
-
 	return Flags;
 }
 
 int CGameControllerBasePvp::SnapGameInfoExFlags2(int SnappingClient, int DDRaceFlags)
 {
-	return GAMEINFOFLAG2_HUD_AMMO | GAMEINFOFLAG2_HUD_HEALTH_ARMOR;
+	int Flags = DDRaceFlags;
+
+	// hud
+	Flags &= ~(GAMEINFOFLAG2_HUD_DDRACE);
+	Flags |= GAMEINFOFLAG2_HUD_AMMO;
+	Flags |= GAMEINFOFLAG2_HUD_HEALTH_ARMOR;
+
+	return Flags;
 }
 
 int CGameControllerBasePvp::SnapPlayerScore(int SnappingClient, CPlayer *pPlayer)
@@ -348,7 +350,7 @@ bool CGameControllerBasePvp::ForceNetworkClippingLine(const CEntity *pEntity, in
 		// No line section was passed but two equal points
 		DistanceToLine = ViewPos - StartPos;
 	}
-	float ClippDistance = maximum(ShowDistance.x, ShowDistance.y);
+	float ClippDistance = std::max(ShowDistance.x, ShowDistance.y);
 	return (absolute(DistanceToLine.x) > ClippDistance || absolute(DistanceToLine.y) > ClippDistance);
 }
 
@@ -439,7 +441,7 @@ bool CGameControllerBasePvp::IsLoser(const CPlayer *pPlayer)
 	if(pPlayer->GetTeam() == TEAM_SPECTATORS)
 		return false;
 
-	return !IsWinner(pPlayer, 0, 0);
+	return !IsWinner(pPlayer, nullptr, 0);
 }
 
 int CGameControllerBasePvp::OnCharacterDeath(class CCharacter *pVictim, class CPlayer *pKiller, int Weapon)
@@ -448,6 +450,8 @@ int CGameControllerBasePvp::OnCharacterDeath(class CCharacter *pVictim, class CP
 
 	// do scoring
 	if(!pKiller || Weapon == WEAPON_GAME)
+		return 0;
+	if(!DoesKillCount(pVictim, pKiller->GetCid(), Weapon))
 		return 0;
 
 	// never count score or win rounds in ddrace teams
@@ -855,7 +859,7 @@ void CGameControllerBasePvp::OnAnyDamage(vec2 &Force, int &Dmg, int &From, int &
 		// Only if not infinite ammo and activated
 		if(Weapon == WEAPON_GRENADE && g_Config.m_SvGrenadeAmmoRegen && g_Config.m_SvGrenadeAmmoRegenSpeedNade)
 		{
-			pCharacter->SetWeaponAmmo(WEAPON_GRENADE, minimum(pCharacter->GetCore().m_aWeapons[WEAPON_GRENADE].m_Ammo + 1, g_Config.m_SvGrenadeAmmoRegenNum));
+			pCharacter->SetWeaponAmmo(WEAPON_GRENADE, std::min(pCharacter->GetCore().m_aWeapons[WEAPON_GRENADE].m_Ammo + 1, g_Config.m_SvGrenadeAmmoRegenNum));
 		}
 	}
 
@@ -895,7 +899,7 @@ void CGameControllerBasePvp::OnAppliedDamage(int &Dmg, int &From, int &Weapon, C
 		pKillerChar->GetTuning(pKillerChar->m_TuneZone)->Get(ActiveWeaponTuneIndex, &FireDelay);
 		if(!g_Config.m_SvFastHitFullAuto)
 			pKillerChar->m_BlockFullAutoUntilReleaseOrTick = Server()->Tick() + (FireDelay * Server()->TickSpeed() / 1000);
-		pKillerChar->m_ReloadTimer = g_Config.m_SvLaserReloadTimeOnHit;
+		pKillerChar->SetReloadTimer(g_Config.m_SvLaserReloadTimeOnHit);
 	}
 
 	if(Config()->m_SvFreezeHammer && Weapon == WEAPON_HAMMER)
@@ -922,7 +926,7 @@ void CGameControllerBasePvp::RefillGrenadesOnHit(CPlayer *pPlayer)
 		RefillNades = g_Config.m_SvGrenadeAmmoRegenNum;
 	if(RefillNades && g_Config.m_SvGrenadeAmmoRegen)
 	{
-		pChr->SetWeaponAmmo(WEAPON_GRENADE, minimum(pChr->GetCore().m_aWeapons[WEAPON_GRENADE].m_Ammo + RefillNades, g_Config.m_SvGrenadeAmmoRegenNum));
+		pChr->SetWeaponAmmo(WEAPON_GRENADE, std::min(pChr->GetCore().m_aWeapons[WEAPON_GRENADE].m_Ammo + RefillNades, g_Config.m_SvGrenadeAmmoRegenNum));
 	}
 }
 
@@ -1203,7 +1207,7 @@ bool CGameControllerBasePvp::OnFireWeapon(CCharacter &Character, int &Weapon, ve
 	if(BlockFirstShotOnSpawn(&Character, Weapon))
 		return true;
 	// https://github.com/ddnet-insta/ddnet-insta/issues/375
-	// sv_reload_time_on_hit can make weapons shoot faster on hit
+	// sv_laser_reload_time_on_hit can make weapons shoot faster on hit
 	// this was made for laser fng to be able to fight multiple enemies
 	// but because the laser is a auto weapon (meaning holding fire keeps shooting)
 	// it can cause accidental shots.
@@ -1284,11 +1288,11 @@ bool CGameControllerBasePvp::OnFireWeapon(CCharacter &Character, int &Weapon, ve
 
 	Character.m_AttackTick = Server()->Tick();
 
-	if(!Character.m_ReloadTimer)
+	if(!Character.ReloadTimer())
 	{
 		float FireDelay;
 		Character.GetTuning(Character.m_TuneZone)->Get(offsetof(CTuningParams, m_HammerFireDelay) / sizeof(CTuneParam) + Character.m_Core.m_ActiveWeapon, &FireDelay);
-		Character.m_ReloadTimer = FireDelay * Server()->TickSpeed() / 1000;
+		Character.SetReloadTimer(FireDelay * Server()->TickSpeed() / 1000);
 	}
 
 	return true;

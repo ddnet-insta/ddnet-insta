@@ -1,6 +1,6 @@
 #include <base/dbg.h>
+#include <base/io.h>
 #include <base/log.h>
-#include <base/system.h>
 #include <base/types.h>
 
 #include <engine/shared/config.h>
@@ -12,16 +12,18 @@
 #include <game/server/gamecontext.h>
 #include <game/server/gamecontroller.h>
 #include <game/server/player.h>
+#include <game/server/score.h>
 
-#include <insta/server/enums.h>
-#include <insta/server/ip_storage.h>
 #include <insta/server/protocol.h>
 #include <insta/server/version.h>
 
-void CGameContext::OnInitInstagib()
+#include <unordered_map>
+
+void CGameContext::OnInitInstagib(bool ServerStart)
 {
 	log_info("ddnet-insta", "running ddnet-insta version " DDNET_INSTA_VERSIONSTR);
 
+	RegisterIntConfigs();
 	UpdateVoteCheckboxes(); // ddnet-insta
 	AlertOnSpecialInstagibConfigs(); // ddnet-insta
 	ShowCurrentInstagibConfigsMotd(); // ddnet-insta
@@ -32,7 +34,7 @@ void CGameContext::OnInitInstagib()
 
 	m_pHttp = Kernel()->RequestInterface<IHttp>();
 
-	m_pController->OnInit();
+	m_pController->OnInit(ServerStart);
 	m_pController->OnRoundStart();
 }
 
@@ -184,6 +186,20 @@ void CGameContext::ShowCurrentInstagibConfigsMotd(int ClientId, bool Force) cons
 		str_append(aMotd, "! WARNING: fng hammer tuning: on\n");
 	}
 
+	if(g_Config.m_SvIgnoreKillsBeforeRaceStart && !m_pController->IsBlockGameType())
+	{
+		// would be cool if we could check the map file here
+		// if there is no start line at all this should be a stronger warning
+		str_append(aMotd, "! WARNING: kills only count after starting the race\n");
+	}
+
+	// in pure vanilla and ddrace with map record times
+	// the faster reload is an intense change
+	if(m_pController->IsVanillaGameType() || m_pController->IsDDRaceGameType())
+	{
+		if(g_Config.m_SvPerWeaponReload)
+			str_append(aMotd, "! WARNING: fast weapon switch: on\n");
+	}
 	if(g_Config.m_SvSwapFlags)
 		str_append(aMotd, "! WARNING: flag spawns are swapped\n");
 	if(g_Config.m_SvAllowZoom && !m_pController->IsDDRaceGameType())
@@ -380,20 +396,23 @@ void CGameContext::InstagibUnstackChatMessage(char *pUnstacked, const char *pMes
 	}
 	if(Match)
 	{
+		// NOTE: escape the invisible characters as explicit UTF-8 bytes.
+		// Spelling them out literally (or as \uXXXX) makes gcc >= 12 warn with
+		// -Wbidi-chars, which fails the build because of -Werror.
 		char aaInvisibleUnicodes[][8] = {
 			"", // no unicode is also different than unicode :D
-			"‌", // U+200C ZERO WIDTH NON-JOINER
-			"‍", // U+200D ZERO WIDTH JOINER
-			"‌", // U+200E LEFT-TO-RIGHT MARK
-			"‎", // U+200F RIGHT-TO-LEFT MARK
-			"⁠", // U+2060 WORD JOINER
-			"⁡", // U+2061 FUNCTION APPLICATION
-			"⁢", // U+2062 INVISIBLE TIMES
-			"⁣", // U+2063 INVISIBLE SEPARATOR
-			"⁤" // U+2064 INVISIBLE PLUS
+			"\xE2\x80\x8C", // U+200C ZERO WIDTH NON-JOINER
+			"\xE2\x80\x8D", // U+200D ZERO WIDTH JOINER
+			"\xE2\x80\x8E", // U+200E LEFT-TO-RIGHT MARK
+			"\xE2\x80\x8F", // U+200F RIGHT-TO-LEFT MARK
+			"\xE2\x81\xA0", // U+2060 WORD JOINER
+			"\xE2\x81\xA1", // U+2061 FUNCTION APPLICATION
+			"\xE2\x81\xA2", // U+2062 INVISIBLE TIMES
+			"\xE2\x81\xA3", // U+2063 INVISIBLE SEPARATOR
+			"\xE2\x81\xA4" // U+2064 INVISIBLE PLUS
 		};
 		m_UnstackHackCharacterOffset++;
-		if(m_UnstackHackCharacterOffset >= (int)(sizeof(aaInvisibleUnicodes) / 8))
+		if(m_UnstackHackCharacterOffset >= (int)(sizeof(aaInvisibleUnicodes) / sizeof(aaInvisibleUnicodes[0])))
 			m_UnstackHackCharacterOffset = 0;
 
 		const char *pPingPrefix = "";
@@ -573,7 +592,7 @@ void CGameContext::UndeepJail(CIpStorage *pEntry)
 	{
 		char aAddr[512];
 		net_addr_str(pEntry->Addr(), aAddr, sizeof(aAddr), false);
-		log_info("deep_jail", "removed deep jail entry %s", aAddr);
+		log_info("deep_jail", "removed deep jail entry #%d name='%s' ip=<{%s}>", pEntry->EntryId(), pEntry->Name(), aAddr);
 	}
 }
 
@@ -639,6 +658,48 @@ CIpStorage *CGameContext::FindIpStorageEntryOfflineAndOnline(int EntryId)
 	return nullptr;
 }
 
+bool CGameContext::GetHostname(char *pHostname, int HostnameSize)
+{
+	if(pHostname && HostnameSize)
+		pHostname[0] = '\0';
+	if(g_Config.m_SvHostname[0])
+	{
+		if(pHostname)
+			str_copy(pHostname, g_Config.m_SvHostname, HostnameSize);
+		return true;
+	}
+	if(m_aHostnameCached[0])
+	{
+		if(pHostname)
+			str_copy(pHostname, m_aHostnameCached, HostnameSize);
+		return true;
+	}
+
+#if defined(CONF_PLATFORM_LINUX)
+	IOHANDLE File = io_open("/etc/hostname", IOFLAG_READ);
+	if(File)
+	{
+		char *pContent = io_read_all_str(File);
+		if(pContent && pContent[0])
+		{
+			if(pHostname)
+				str_copy(pHostname, pContent, HostnameSize);
+			str_copy(m_aHostnameCached, pContent);
+		}
+		free(pContent);
+		io_close(File);
+		return m_aHostnameCached[0];
+	}
+	return false;
+#elif defined(CONF_PLATFORM_WINDOWS)
+	if(pHostname)
+		str_copy(pHostname, "windows", HostnameSize);
+	return true;
+#else
+	return false;
+#endif
+}
+
 bool CGameContext::IsChatCmdAllowed(int ClientId) const
 {
 	if(g_Config.m_SvBangCommands < 2)
@@ -682,48 +743,114 @@ void CGameContext::ShuffleTeams() const
 		m_pController->DoTeamChange(m_apPlayers[aPlayer[i]], i < (PlayerTeam + Rnd) / 2 ? TEAM_RED : TEAM_BLUE, false);
 }
 
+void CGameContext::ChangeName(int ClientId, const char *pName, bool Silent, bool UpdateSixup)
+{
+	// WARNING: the code below has to be kept in sync with CGameContext::OnChangeInfoNetMessage()
+
+	CPlayer *pPlayer = m_apPlayers[ClientId];
+	char aOldName[MAX_NAME_LENGTH];
+	str_copy(aOldName, Server()->ClientName(ClientId));
+
+	Server()->SetClientName(ClientId, pName);
+	const char *pNewName = Server()->ClientName(ClientId);
+
+	if(!Silent)
+	{
+		char aChatText[256];
+		str_format(
+			aChatText,
+			sizeof(aChatText),
+			"'%s' changed name to '%s'",
+			pPlayer->m_DisplayName.LastBroadcastedName(),
+			pNewName);
+		SendChat(-1, TEAM_ALL, aChatText);
+		pPlayer->m_DisplayName.SetLastBroadcastedName(pNewName);
+	}
+
+	// reload scores
+	Score()->PlayerData(ClientId)->Reset();
+	// ddnet-insta replaced Server()->SetClientScore() with ResetPlayerScore() which calls it internally
+	m_pController->ResetPlayerScore(pPlayer);
+	Score()->LoadPlayerData(ClientId);
+
+	// ddnet-insta
+	m_pController->LoadNewPlayerNameData(pPlayer);
+
+	LogEvent("Name change", ClientId);
+
+	if(UpdateSixup)
+	{
+		SendRename7(ClientId);
+	}
+
+	Server()->ExpireServerInfo();
+}
+
+void CGameContext::RegisterIntConfigs()
+{
+	if(!m_IntConfigs.empty())
+		return;
+
+#define MACRO_CONFIG_INT(Name, ScriptName, Def, Min, Max, Flags, Desc) \
+	m_IntConfigs[#ScriptName] = &g_Config.m_##Name;
+#define MACRO_CONFIG_COL(Name, ScriptName, Def, Flags, Desc) // ignore color
+#define MACRO_CONFIG_STR(Name, ScriptName, Len, Def, Flags, Desc) // ignore strings
+#include <insta/includes/engine/shared/config_variables.h>
+#undef MACRO_CONFIG_INT
+#undef MACRO_CONFIG_COL
+#undef MACRO_CONFIG_STR
+}
+
+std::optional<int> CGameContext::GetIntConfigValue(const char *pConfigName) const
+{
+	auto It = m_IntConfigs.find(pConfigName);
+	if(It == m_IntConfigs.end())
+		return std::nullopt;
+	return *It->second;
+}
+
 void CGameContext::UpdateVoteCheckboxes() const
 {
 	if(!g_Config.m_SvVoteCheckboxes)
 		return;
 
 	CVoteOptionServer *pCurrent = m_pVoteOptionFirst;
-	while(pCurrent != NULL)
+	while(pCurrent != nullptr)
 	{
 		if(str_startswith(pCurrent->m_aDescription, "[ ]") || str_startswith(pCurrent->m_aDescription, "[x]"))
 		{
-			bool Checked = false;
-			int Len;
-			int Val;
+			std::optional<bool> Checked = false;
 
 			if(str_startswith(pCurrent->m_aCommand, "sv_gametype "))
 			{
 				const char *pVal = pCurrent->m_aCommand + str_length("sv_gametype ");
 				Checked = str_startswith_nocase(pVal, g_Config.m_SvGametype);
 			}
-#define MACRO_CONFIG_INT(Name, ScriptName, Def, Min, Max, Flags, Desc) \
-	else if(str_startswith(pCurrent->m_aCommand, #ScriptName) && pCurrent->m_aCommand[str_length(#ScriptName)] == ' ') \
-	{ \
-		Len = str_length(#ScriptName); \
-		/* \
-		votes can directly match the command or have other commands \
-		or only start with it but then they should be delimited with a semicolon \
-		this allows to detect config option votes that also run additional commands on vote pass \
-		*/ \
-		if(pCurrent->m_aCommand[Len] != ';' && pCurrent->m_aCommand[Len] != '\0') \
-		{ \
-			Val = atoi(pCurrent->m_aCommand + Len + 1); \
-			Checked = g_Config.m_##Name == Val; \
-		} \
-	}
-#define MACRO_CONFIG_COL(Name, ScriptName, Def, Flags, Desc) // only int checkboxes for now
-#define MACRO_CONFIG_STR(Name, ScriptName, Len, Def, Flags, Desc) // only int checkboxes for now
-#include <insta/includes/engine/shared/config_variables.h>
-#undef MACRO_CONFIG_INT
-#undef MACRO_CONFIG_COL
-#undef MACRO_CONFIG_STR
+			// All ddnet-insta configs start with sv_ so we can optimize a bit for performance
+			// here by ignoring things like commands or other things that will never match anyways
+			else if(pCurrent->m_aCommand[0] == 's')
+			{
+				char aConfig[512];
+				size_t i;
+				for(i = 0; i < sizeof(aConfig) - 1 && pCurrent->m_aCommand[i]; i++)
+				{
+					if(pCurrent->m_aCommand[i] == ' ' || pCurrent->m_aCommand[i] == ';')
+						break;
+					aConfig[i] = pCurrent->m_aCommand[i];
+				}
+				aConfig[i] = '\0';
 
-			pCurrent->m_aDescription[1] = Checked ? 'x' : ' ';
+				std::optional<int> IntCfg = GetIntConfigValue(aConfig);
+				if(IntCfg.has_value())
+				{
+					int VoteVal = atoi(pCurrent->m_aCommand + i);
+					Checked = VoteVal == IntCfg.value();
+				}
+			}
+			if(Checked.has_value())
+			{
+				pCurrent->m_aDescription[1] = Checked.value() ? 'x' : ' ';
+			}
 		}
 		pCurrent = pCurrent->m_pNext;
 	}

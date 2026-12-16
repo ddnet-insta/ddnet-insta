@@ -2,6 +2,8 @@
 /* If you are missing that file, acquire a complete release at teeworlds.com.                */
 #include "flag.h"
 
+#include <generated/protocol7.h>
+
 #include <game/mapitems.h>
 #include <game/server/entities/character.h>
 #include <game/server/gamecontext.h>
@@ -9,11 +11,11 @@
 #include <game/server/player.h>
 
 CFlag::CFlag(CGameWorld *pGameWorld, int Team) :
-	CEntity(pGameWorld, CGameWorld::ENTTYPE_FLAG)
+	CEntity(pGameWorld, CGameWorld::ENTTYPE_FLAG, false)
 {
 	m_IsGrounded = true;
 	m_Team = Team;
-	m_pCarrier = NULL;
+	m_pCarrier = nullptr;
 	m_GrabTick = 0;
 
 	Reset();
@@ -58,7 +60,7 @@ void CFlag::Grab(CCharacter *pChar)
 void CFlag::Drop(vec2 Direction)
 {
 	m_pLastCarrier = m_pCarrier;
-	m_pCarrier = 0;
+	m_pCarrier = nullptr;
 	m_Vel = Direction;
 	m_DropTick = Server()->Tick();
 }
@@ -138,20 +140,18 @@ void CFlag::Snap(int SnappingClient)
 
 	if(Server()->IsSixup(SnappingClient))
 	{
-		protocol7::CNetObj_Flag *pFlag = Server()->SnapNewItem<protocol7::CNetObj_Flag>(m_Team);
-		if(!pFlag)
-			return;
-		pFlag->m_X = round_to_int(m_Pos.x);
-		pFlag->m_Y = round_to_int(m_Pos.y);
-		pFlag->m_Team = m_Team;
+		protocol7::CNetObj_Flag Flag = {};
+		Flag.m_X = round_to_int(m_Pos.x);
+		Flag.m_Y = round_to_int(m_Pos.y);
+		Flag.m_Team = m_Team;
+		Server()->SnapNewItem(m_Team, Flag);
 	}
 	else
 	{
-		CNetObj_Flag *pFlag = Server()->SnapNewItem<CNetObj_Flag>(m_Team);
-		if(!pFlag)
-			return;
-		pFlag->m_X = round_to_int(m_Pos.x);
-		pFlag->m_Y = round_to_int(m_Pos.y);
-		pFlag->m_Team = m_Team;
+		CNetObj_Flag Flag = {};
+		Flag.m_X = round_to_int(m_Pos.x);
+		Flag.m_Y = round_to_int(m_Pos.y);
+		Flag.m_Team = m_Team;
+		Server()->SnapNewItem(m_Team, Flag);
 	}
 }

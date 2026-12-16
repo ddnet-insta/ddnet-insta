@@ -5,7 +5,7 @@
 #if defined(CONF_PLATFORM_MACOS)
 // Code is in src/macos/notification.mm.
 void NotificationsNotifyMacOsInternal(const char *pTitle, const char *pMessage);
-#elif defined(CONF_FAMILY_UNIX) && !defined(CONF_PLATFORM_ANDROID) && !defined(CONF_PLATFORM_HAIKU) && !defined(CONF_PLATFORM_EMSCRIPTEN)
+#elif defined(CONF_FAMILY_UNIX) && !defined(CONF_PLATFORM_ANDROID) && !defined(CONF_PLATFORM_HAIKU) && !defined(CONF_PLATFORM_EMSCRIPTEN) && !defined(CONF_PLATFORM_IOS)
 #include <libnotify/notify.h>
 #define NOTIFICATIONS_USE_LIBNOTIFY
 #endif
@@ -29,12 +29,14 @@ void CNotifications::Notify(const char *pTitle, const char *pMessage)
 #if defined(CONF_PLATFORM_MACOS)
 	NotificationsNotifyMacOsInternal(pTitle, pMessage);
 #elif defined(NOTIFICATIONS_USE_LIBNOTIFY)
-	NotifyNotification *pNotif = notify_notification_new(pTitle, pMessage, "ddnet");
+	gchar *pEscaped = g_markup_escape_text(pMessage, -1);
+	NotifyNotification *pNotif = notify_notification_new(pTitle, pEscaped, "ddnet");
 	if(pNotif)
 	{
-		notify_notification_show(pNotif, NULL);
+		notify_notification_show(pNotif, nullptr);
 		g_object_unref(G_OBJECT(pNotif));
 	}
+	g_free(pEscaped);
 #endif
 }
 

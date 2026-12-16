@@ -1,12 +1,13 @@
 // ddnet-insta specific gamecontroller methods
 #include <base/log.h>
-#include <base/system.h>
+#include <base/time.h>
 
 #include <engine/shared/config.h>
 
 #include <generated/protocol.h>
 
 #include <game/mapitems.h>
+#include <game/race_state.h>
 #include <game/server/entities/character.h>
 #include <game/server/entities/door.h>
 #include <game/server/gamecontext.h>
@@ -26,12 +27,66 @@ bool IGameController::IsPickupEntity(int Index) const
 	       Index == ENTITY_POWERUP_NINJA;
 }
 
+bool IGameController::DoesKillCount(CCharacter *pVictim, int Killer, int Weapon)
+{
+	if(g_Config.m_SvIgnoreKillsBeforeRaceStart)
+	{
+		CPlayer *pKiller = (Killer < 0) ? nullptr : GameServer()->m_apPlayers[Killer];
+		bool IgnoreKill = false;
+
+		// state cheated and finished are also considered as started here
+		// we want to still count kills in those states
+		if(pVictim->m_DDRaceState == ERaceState::NONE)
+		{
+			if(g_Config.m_SvDebugStats)
+			{
+				log_info(
+					"stats",
+					"kill ignored because the victim '%s' did not touch the start line yet and sv_ignore_kills_before_race_start is 1",
+					Server()->ClientName(pVictim->GetPlayer()->GetCid()));
+			}
+			IgnoreKill = true;
+		}
+		else if(pKiller && pKiller->GetCharacter() && pKiller->GetCharacter()->m_DDRaceState == ERaceState::NONE)
+		{
+			if(g_Config.m_SvDebugStats)
+			{
+				log_info(
+					"stats",
+					"kill ignored because the killer '%s' did not touch the start line yet and sv_ignore_kills_before_race_start is 1",
+					Server()->ClientName(Killer));
+			}
+			IgnoreKill = true;
+		}
+
+		if(
+			IgnoreKill &&
+			pKiller &&
+			Killer != pVictim->GetPlayer()->GetCid())
+		{
+			int Kills = ++pKiller->m_NumIgnoredKillsBeforeRaceStart;
+			if(Kills == 3 || Kills % 25 == 0)
+			{
+				char aBuf[512];
+				str_format(aBuf, sizeof(aBuf), "You need to start the race for your kills to count (%d kills ignored)", pKiller->m_NumIgnoredKillsBeforeRaceStart);
+				GameServer()->SendChatTarget(Killer, aBuf);
+			}
+		}
+		if(IgnoreKill)
+			return false;
+	}
+	return true;
+}
+
 void IGameController::OnCharacterDeathImpl(CCharacter *pVictim, int Killer, int Weapon, bool SendKillMsg)
 {
-	if(Killer != WEAPON_GAME && pVictim->m_SetSavePos[RESCUEMODE_AUTO])
-		pVictim->GetPlayer()->m_LastDeath = pVictim->m_RescueTee[RESCUEMODE_AUTO];
+	if(!DoesKillCount(pVictim, Killer, Weapon))
+		Killer = pVictim->GetPlayer()->GetCid();
+
+	if(Killer != WEAPON_GAME && pVictim->m_aSetSavePos[RESCUEMODE_AUTO])
+		pVictim->GetPlayer()->m_LastDeath = pVictim->m_aRescueTee[RESCUEMODE_AUTO];
 	pVictim->StopRecording();
-	int ModeSpecial = GameServer()->m_pController->OnCharacterDeath(pVictim, (Killer < 0) ? nullptr : GameServer()->m_apPlayers[Killer], Weapon);
+	int ModeSpecial = GameServer()->m_pController->OnCharacterDeath(pVictim, GameServer()->m_apPlayers[Killer], Weapon);
 
 	LogKillMessage(pVictim, Killer, Weapon, ModeSpecial);
 
@@ -45,14 +100,14 @@ void IGameController::OnCharacterDeathImpl(CCharacter *pVictim, int Killer, int 
 	SendDeathEvent(pVictim, Killer, Weapon);
 
 	// this is to rate limit respawning to 3 secs
-	pVictim->m_pPlayer->m_PreviousDieTick = pVictim->m_pPlayer->m_DieTick;
-	pVictim->m_pPlayer->m_DieTick = Server()->Tick();
+	pVictim->GetPlayer()->m_PreviousDieTick = pVictim->GetPlayer()->m_DieTick;
+	pVictim->GetPlayer()->m_DieTick = Server()->Tick();
 
 	pVictim->m_Alive = false;
 	pVictim->SetSolo(false);
 
 	GameServer()->m_World.RemoveEntity(pVictim);
-	GameServer()->m_World.m_Core.m_apCharacters[pVictim->m_pPlayer->GetCid()] = nullptr;
+	GameServer()->m_World.m_Core.m_apCharacters[pVictim->GetPlayer()->GetCid()] = nullptr;
 	pVictim->Teams()->OnCharacterDeath(pVictim->GetPlayer()->GetCid(), Weapon);
 	pVictim->CancelSwapRequests();
 }
@@ -65,7 +120,7 @@ void IGameController::SendDeathInfoMessage(CCharacter *pVictim, int Killer, int 
 void IGameController::SendDeathEvent(CCharacter *pVictim, int Killer, int Weapon)
 {
 	GameServer()->CreateSound(pVictim->m_Pos, SOUND_PLAYER_DIE, pVictim->TeamMask());
-	GameServer()->CreateDeath(pVictim->m_Pos, pVictim->m_pPlayer->GetCid(), pVictim->TeamMask());
+	GameServer()->CreateDeath(pVictim->m_Pos, pVictim->GetPlayer()->GetCid(), pVictim->TeamMask());
 }
 
 void IGameController::LogKillMessage(CCharacter *pVictim, int Killer, int Weapon, int ModeSpecial)
@@ -84,6 +139,20 @@ void IGameController::LogKillMessage(CCharacter *pVictim, int Killer, int Weapon
 		log_info("game", "kill killer='%d:%s' victim='%d:%s' weapon=%d special=%d",
 			Killer, Server()->ClientName(Killer),
 			pVictim->GetPlayer()->GetCid(), Server()->ClientName(pVictim->GetPlayer()->GetCid()), Weapon, ModeSpecial);
+	}
+
+	if(Config()->m_SvLogCoordsOnDeath)
+	{
+		const vec2 Pos = pVictim->GetPos();
+		const float X = Pos.x / 32.0f;
+		const float Y = Pos.y / 32.0f;
+		log_info(
+			"game",
+			"id=%d name='%s' died at x=%.2f y=%.2f",
+			pVictim->GetPlayer()->GetCid(),
+			Server()->ClientName(pVictim->GetPlayer()->GetCid()),
+			X,
+			Y);
 	}
 }
 
@@ -148,7 +217,7 @@ int IGameController::FreeInGameSlots()
 
 	int Players = m_aTeamSize[TEAM_RED] + m_aTeamSize[TEAM_BLUE];
 	int Slots = Server()->MaxClients() - g_Config.m_SvSpectatorSlots;
-	return maximum(0, Slots - Players);
+	return std::max(0, Slots - Players);
 }
 
 bool IGameController::OnSetTeamNetMessage(const CNetMsg_Cl_SetTeam *pMsg, int ClientId)
@@ -164,17 +233,21 @@ bool IGameController::OnSetTeamNetMessage(const CNetMsg_Cl_SetTeam *pMsg, int Cl
 
 bool IGameController::SendClientInfo7(
 	const protocol7::CNetMsg_Sv_ClientInfo *pClientInfo,
-	int ClientId)
+	int RealClientId,
+	int ClientId,
+	int Flags)
 {
-	Server()->SendPackMsg(pClientInfo, MSGFLAG_VITAL | MSGFLAG_NORECORD, ClientId);
+	Server()->SendPackMsg(pClientInfo, Flags, ClientId);
 	return true;
 }
 
 bool IGameController::SendClientDrop7(
 	const protocol7::CNetMsg_Sv_ClientDrop *pMsg,
-	int ClientId)
+	std::optional<int> RealClientId,
+	int ClientId,
+	int Flags)
 {
-	Server()->SendPackMsg(pMsg, MSGFLAG_VITAL | MSGFLAG_NORECORD, ClientId);
+	Server()->SendPackMsg(pMsg, Flags, ClientId);
 	return true;
 }
 
@@ -209,6 +282,11 @@ void IGameController::AddTeamscore(int Team, int Score)
 	if(Team != TEAM_RED && Team != TEAM_BLUE)
 		return;
 
+	if(g_Config.m_SvPublishLiveStats && Score != 0)
+	{
+		m_StatsPublishRequested = true;
+	}
+
 	m_aTeamscore[Team] += Score;
 }
 
@@ -222,7 +300,7 @@ int IGameController::WinPointsForWin(const CPlayer *pPlayer)
 	// The best player will usually win.
 	// And reaching the scorelimit should require the same
 	// time and difficulty with one enemy or with 100 enemies.
-	// The chance of winning is stastically lower with
+	// The chance of winning is statistically lower with
 	// more competitors but I don't think thats relevant here (the more balanced the skill is the more relevant it is).
 	// In team modes getting carried in a 8v8 and barely contributing
 	// to the game should not reward you more for the 8 enemies
@@ -342,7 +420,7 @@ void IGameController::DoTeamBalance()
 		if(pPlayer)
 		{
 			int Temp = pPlayer->m_LastActionTick;
-			DoTeamChange(pPlayer, BiggerTeam ^ 1);
+			DoTeamChange(pPlayer, BiggerTeam ^ 1, true);
 			pPlayer->m_LastActionTick = Temp;
 			pPlayer->Respawn();
 			GameServer()->SendGameMsg(protocol7::GAMEMSG_TEAM_BALANCE_VICTIM, pPlayer->GetTeam(), pPlayer->GetCid());
@@ -355,7 +433,10 @@ void IGameController::DoTeamBalance()
 
 bool IGameController::OnLaserHit(int Bounces, int From, int Weapon, CCharacter *pVictim)
 {
-	if(UnfreezeOnLaserHit())
+	// https://github.com/ddnet-insta/ddnet-insta/issues/662
+	// this also gets called for shotgun if it is a laser shotgun
+	// so we need to explicitly only unfreeze if it is weapon laser
+	if(UnfreezeOnLaserHit() && Weapon == WEAPON_LASER)
 		pVictim->Unfreeze();
 
 	return true;
@@ -733,7 +814,7 @@ void IGameController::SetGameState(EGameState GameState, int Timer)
 				if(!pPlayer)
 					continue;
 
-				pPlayer->m_HasGhostCharInGame = pPlayer->GetCharacter() != 0;
+				pPlayer->m_HasGhostCharInGame = pPlayer->GetCharacter() != nullptr;
 			}
 
 			if(Timer != 0)
@@ -872,7 +953,91 @@ void IGameController::OnSpecChatCmd(IConsole::IResult *pResult, void *pUserData)
 	}
 }
 
+void IGameController::OnKillChatCmd(IConsole::IResult *pResult, void *pUserData)
+{
+	CGameContext::ConProtectedKill(pResult, pUserData);
+}
+
+void IGameController::OnInfoChatCmd(IConsole::IResult *pResult, void *pUserData)
+{
+	CGameContext::ConInfo(pResult, pUserData);
+}
+
 void IGameController::OnCreditsChatCmd(IConsole::IResult *pResult, void *pUserData)
 {
-	CGameContext::ConCredits(pResult, pUserData);
+	// Technically in real pure modern ddnet this command was removed
+	// so instead we should say in the "ddnet" gametype "no such command"
+	// and only show this one in the "ddrace" gametype but whatever
+	CGameContext::ConDDNetCredits(pResult, pUserData);
+}
+
+bool IGameController::OnRaceStart(int ClientId)
+{
+	if(!g_Config.m_SvLogRaceStart)
+		return false;
+
+	CPlayer *pPlayer = GetPlayerOrNullptr(ClientId);
+	if(!pPlayer)
+		return false;
+
+	const int Team = GameServer()->GetDDRaceTeam(ClientId);
+	if(Team == TEAM_SUPER)
+		return false;
+
+	if(Team == TEAM_FLOCK)
+	{
+		if(Teams().GetDDRaceState(pPlayer) != ERaceState::STARTED)
+		{
+			log_info("game", "'%s' has started the race.", Server()->ClientName(ClientId));
+		}
+		return false;
+	}
+
+	if(Teams().GetTeamState(Team) >= ETeamState::STARTED)
+		return false;
+
+	int aTeamMembers[MAX_CLIENTS] = {-1};
+	int NumMembers = 0;
+	for(int i = 0; i < MAX_CLIENTS; ++i)
+	{
+		CPlayer *pMember = GetPlayerOrNullptr(i);
+		if(pMember && pMember->IsPlaying() && GameServer()->GetDDRaceTeam(i) == Team)
+		{
+			aTeamMembers[NumMembers++] = i;
+		}
+	}
+
+	if(NumMembers == 0)
+		return false;
+
+	if(NumMembers == 1)
+	{
+		log_info("game", "'%s' has started the race.", Server()->ClientName(aTeamMembers[0]));
+		return false;
+	}
+
+	char aNamesBuf[MAX_CLIENTS * (MAX_NAME_LENGTH + 3)] = "";
+	for(int i = 0; i < NumMembers; ++i)
+	{
+		char aFormattedName[MAX_NAME_LENGTH + 2];
+		str_format(aFormattedName, sizeof(aFormattedName), "'%s'", Server()->ClientName(aTeamMembers[i]));
+
+		if(i == 0)
+		{
+			str_copy(aNamesBuf, aFormattedName);
+		}
+		else if(i == NumMembers - 1)
+		{
+			str_append(aNamesBuf, " & ");
+			str_append(aNamesBuf, aFormattedName);
+		}
+		else
+		{
+			str_append(aNamesBuf, ", ");
+			str_append(aNamesBuf, aFormattedName);
+		}
+	}
+
+	log_info("game", "%s has started the race in team %d", aNamesBuf, Team);
+	return false;
 }

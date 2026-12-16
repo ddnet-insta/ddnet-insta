@@ -51,6 +51,12 @@ public:
 	int GetAimDir() const { return m_Input.m_TargetX < 0 ? -1 : 1; }
 	void GiveWeapon(int Weapon, bool Remove, int Ammo);
 
+	// for sv_per_weapon_reload when every weapon has their own timer
+	// and weapon switching is faster
+	int GetActiveWeaponForReload() const;
+	void SetReloadTimer(int Delay);
+	int ReloadTimer() const;
+
 	void AmmoRegen();
 	/*
 		Function: IsTouchingTile
@@ -69,10 +75,6 @@ public:
 	// and otherwise the distance to the tile.
 	float DistToTouchingTile(int Tile);
 
-	void Rainbow(bool Activate);
-	bool HasRainbow() const { return m_Rainbow; }
-
-	const class CPlayer *GetPlayer() const { return m_pPlayer; }
 	int HookedPlayer() const { return m_Core.HookedPlayer(); }
 	CNetObj_PlayerInput GetLatestInput() { return m_LatestInput; }
 	int m_LastHookState = HOOK_IDLE;
@@ -89,9 +91,6 @@ public:
 	bool m_WasFrozenLastTick = false;
 
 private:
-	// players skin changes colors
-	bool m_Rainbow = false;
-
 #ifndef IN_CLASS_CHARACTER
 };
 #endif

@@ -14,7 +14,7 @@
 static constexpr int gs_PickupPhysSize = 14;
 
 CVanillaPickup::CVanillaPickup(CGameWorld *pGameWorld, int Type, int SubType, int Layer, int Number) :
-	CEntity(pGameWorld, CGameWorld::ENTTYPE_PICKUP, vec2(0, 0), gs_PickupPhysSize)
+	CEntity(pGameWorld, CGameWorld::ENTTYPE_PICKUP, true, vec2(0, 0), gs_PickupPhysSize)
 {
 	m_Core = vec2(0.0f, 0.0f);
 	m_Type = Type;
@@ -57,7 +57,7 @@ void CVanillaPickup::Tick()
 	}
 
 	// Check if a player intersected us
-	CCharacter *pChr = GameWorld()->ClosestCharacter(m_Pos, GetProximityRadius() + ms_CollisionExtraSize, 0);
+	CCharacter *pChr = GameWorld()->ClosestCharacter(m_Pos, GetProximityRadius() + ms_CollisionExtraSize, nullptr);
 	if(pChr && pChr->IsAlive())
 	{
 		if(m_Layer == LAYER_SWITCH && m_Number > 0 && !Switchers()[m_Number].m_aStatus[pChr->Team()])
@@ -114,8 +114,8 @@ void CVanillaPickup::Tick()
 			pChr->GiveNinja();
 
 			// loop through all players, setting their emotes
-			CCharacter *pC = static_cast<CCharacter *>(GameWorld()->FindFirst(CGameWorld::ENTTYPE_CHARACTER));
-			for(; pC; pC = (CCharacter *)pC->TypeNext())
+			CGameWorld::CEntityIterator Iterator(&GameServer()->m_World, CGameWorld::ENTTYPE_CHARACTER);
+			while(CCharacter *pC = static_cast<CCharacter *>(Iterator.Next()))
 			{
 				if(pC != pChr)
 					pC->SetEmote(EMOTE_SURPRISE, Server()->Tick() + Server()->TickSpeed());
@@ -151,6 +151,8 @@ void CVanillaPickup::Snap(int SnappingClient)
 {
 	if(m_SpawnTick != -1 || NetworkClipped(SnappingClient))
 		return;
+	if(!GetId().has_value())
+		return;
 
 	int SnappingClientVersion = GameServer()->GetClientVersion(SnappingClient);
 	bool Sixup = Server()->IsSixup(SnappingClient);
@@ -167,7 +169,7 @@ void CVanillaPickup::Snap(int SnappingClient)
 			return;
 	}
 
-	GameServer()->SnapPickup(CSnapContext(SnappingClientVersion, Sixup, SnappingClient), GetId(), m_Pos, m_Type, m_Subtype, m_Number, PICKUPFLAG_NO_PREDICT);
+	GameServer()->SnapPickup(CSnapContext(SnappingClientVersion, Sixup, SnappingClient), GetId().value(), m_Pos, m_Type, m_Subtype, m_Number, PICKUPFLAG_NO_PREDICT);
 }
 
 void CVanillaPickup::Move()

@@ -15,8 +15,8 @@ CGameControllerFly::CGameControllerFly(class CGameContext *pGameServer) :
 	m_pGameType = "fly";
 	m_pStatsTable = "fly";
 	m_pExtraColumns = nullptr;
-	m_pSqlStats->SetExtraColumns(m_pExtraColumns);
-	m_pSqlStats->CreateTable(m_pStatsTable);
+	Db()->Stats()->SetExtraColumns(m_pExtraColumns);
+	Db()->Stats()->CreateTable(m_pStatsTable);
 }
 
 CGameControllerFly::~CGameControllerFly() = default;
@@ -44,7 +44,9 @@ int CGameControllerFly::OnCharacterDeath(class CCharacter *pVictim, class CPlaye
 	if(LastToucherId >= 0 && LastToucherId < MAX_CLIENTS)
 		pKiller = GameServer()->m_apPlayers[LastToucherId];
 
-	if(pKiller && pKiller != pVictim->GetPlayer() && Weapon == WEAPON_WORLD)
+	bool IsTeamKill = pKiller && IsTeamPlay() && pVictim->GetPlayer()->GetTeam() == pKiller->GetTeam();
+
+	if(pKiller && pKiller != pVictim->GetPlayer() && !IsTeamKill && Weapon == WEAPON_WORLD)
 	{
 		OnKill(pVictim->GetPlayer(), pKiller, Weapon);
 

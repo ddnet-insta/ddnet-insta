@@ -6,7 +6,11 @@
 #include <game/map/render_interfaces.h>
 #include <game/mapitems.h>
 
+#include <array>
 #include <chrono>
+#include <memory>
+#include <utility>
+#include <vector>
 
 enum
 {
@@ -31,6 +35,7 @@ public:
 
 class CMapBasedEnvelopePointAccess : public IEnvelopePointAccess
 {
+	std::vector<const CMapItemEnvelope *> m_vpEnvelopes;
 	int m_StartPoint;
 	int m_NumPoints;
 	int m_NumPointsMax;
@@ -40,6 +45,7 @@ class CMapBasedEnvelopePointAccess : public IEnvelopePointAccess
 
 public:
 	CMapBasedEnvelopePointAccess(class IMap *pMap);
+	const std::vector<const CMapItemEnvelope *> &Envelopes() const;
 	void SetPointsRange(int StartPoint, int NumPoints);
 	int StartPoint() const;
 	int NumPoints() const override;
@@ -50,6 +56,19 @@ public:
 
 class IGraphics;
 class ITextRender;
+
+class CTuneColorMapper
+{
+public:
+	CTuneColorMapper();
+	uint8_t TuneNumberToColorIndex(uint8_t TuneNumber);
+	ColorRGBA TuneColorIndexToColor(uint8_t TuneColorIndex) const;
+	void Reset();
+
+private:
+	std::array<uint8_t, 255> m_aTuneNumberToColorIndex;
+	uint8_t m_NextTuneNumberIndex = 0;
+};
 
 class CRenderMap
 {
@@ -63,24 +82,33 @@ public:
 
 	// map render methods (render_map.cpp)
 	static void RenderEvalEnvelope(const IEnvelopePointAccess *pPoints, std::chrono::nanoseconds TimeNanos, ColorRGBA &Result, size_t Channels);
-	void ForceRenderQuads(CQuad *pQuads, int NumQuads, int Flags, IEnvelopeEval *pEnvEval, float Alpha = 1.0f);
+	void ForceRenderQuads(const CQuad *pQuads, int NumQuads, const IEnvelopeEval *pEnvEval, float Alpha);
 	void RenderTile(int x, int y, unsigned char Index, float Scale, ColorRGBA Color);
-	void RenderTilemap(CTile *pTiles, int w, int h, float Scale, ColorRGBA Color, int RenderFlags);
+	void RenderTilemap(const CTile *pTiles, int w, int h, float Scale, ColorRGBA Color, int RenderFlags);
 
 	// render a rectangle made of IndexIn tiles, over a background made of IndexOut tiles
 	// the rectangle include all tiles in [RectX, RectX+RectW-1] x [RectY, RectY+RectH-1]
-	void RenderTileRectangle(int RectX, int RectY, int RectW, int RectH, unsigned char IndexIn, unsigned char IndexOut, float Scale, ColorRGBA Color, int RenderFlags);
+	void RenderTileRectangle(int RectX, int RectY, int RectW, int RectH, unsigned char IndexIn, unsigned char IndexOut, float Scale, ColorRGBA Color);
 
 	// DDRace
-	void RenderTeleOverlay(CTeleTile *pTele, int w, int h, float Scale, int OverlayRenderFlags, float Alpha = 1.0f);
-	void RenderSpeedupOverlay(CSpeedupTile *pSpeedup, int w, int h, float Scale, int OverlayRenderFlags, float Alpha = 1.0f);
-	void RenderSwitchOverlay(CSwitchTile *pSwitch, int w, int h, float Scale, int OverlayRenderFlags, float Alpha = 1.0f);
-	void RenderTuneOverlay(CTuneTile *pTune, int w, int h, float Scale, int OverlayRenderFlags, float Alpha = 1.0f);
-	void RenderTelemap(CTeleTile *pTele, int w, int h, float Scale, ColorRGBA Color, int RenderFlags);
-	void RenderSwitchmap(CSwitchTile *pSwitch, int w, int h, float Scale, ColorRGBA Color, int RenderFlags);
-	void RenderTunemap(CTuneTile *pTune, int w, int h, float Scale, ColorRGBA Color, int RenderFlags);
+	void RenderTeleOverlay(const CTeleTile *pTele, int w, int h, float Scale, int OverlayRenderFlags, float Alpha = 1.0f);
+	void RenderSpeedupOverlay(const CSpeedupTile *pSpeedup, int w, int h, float Scale, int OverlayRenderFlags, float Alpha = 1.0f);
+	void RenderSwitchOverlay(const CSwitchTile *pSwitch, int w, int h, float Scale, int OverlayRenderFlags, float Alpha = 1.0f);
+	void RenderTuneOverlay(const CTuneTile *pTune, int w, int h, float Scale, int OverlayRenderFlags, float Alpha = 1.0f);
+	void RenderTelemap(const CTeleTile *pTele, int w, int h, float Scale, ColorRGBA Color, bool ExtendTiles);
+	void RenderSwitchmap(const CSwitchTile *pSwitch, int w, int h, float Scale, ColorRGBA Color, bool ExtendTiles);
+	void RenderTunemap(const CTuneTile *pTune, int w, int h, float Scale, ColorRGBA Color, bool ExtendTiles, CTuneColorMapper *pTuneColorMapper);
 
 	void RenderDebugClip(float ClipX, float ClipY, float ClipW, float ClipH, ColorRGBA Color, float Zoom, const char *pLabel);
+
+private:
+	using CTileInfo = std::pair<unsigned char, unsigned char>;
+	template<typename T, typename FFetchTile, typename FSetTileColor, typename FAdvanceX>
+	void RenderTilemapImpl(const T *pTiles, int w, int h, float Scale, ColorRGBA Color, const FFetchTile &FetchTile, const FSetTileColor &SetTileColor, const FAdvanceX &AdvanceX, bool ExtendTiles);
+
+	// RenderTile is called for every tile that is on the screen
+	template<typename T, typename FRenderTile>
+	void RenderOverlay(const T *pTiles, int w, int h, float Scale, const FRenderTile &RenderTile, float Alpha);
 };
 
 #endif

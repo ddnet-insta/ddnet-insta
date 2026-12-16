@@ -836,9 +836,6 @@ Angle:
 Personal best:
 == ﯽﺼﺨﺷ ﺩﺭﻮﮐﺭ ﻦﯾﺮﺘﻬﺑ
 
-Uploading map data to GPU
-== GPU ﺭﺩ ﭗﻣ ﺕﺎﻋﻼﻃﺍ ﯼﺭﺍﺬﮔﺭﺎﺑ
-
 The audio device couldn't be initialised.
 == .ﺩﻮﺷ ﯼﺯﺍﺪﻧﺍ ﻩﺍﺭ ﺪﻧﺍﻮﺗ ﯽﻤﻧ ﯽﺗﻮﺻ ﻩﺎﮕﺘﺳﺩ
 
@@ -979,9 +976,6 @@ Loading ghost files
 
 Menu opened. Press Esc key again to close menu.
 == .ﺩﻮﺷ ﻪﺘﺴﺑ ﻮﻨﻣ ﺎﺗ ﺪﯿﻫﺩ ﺭﺎﺸﻓ ﺍﺭ Esc ﺪﯿﻠﮐ ﻩﺭﺎﺑﻭﺩ ﺪﺷ ﺯﺎﺑ ﻮﻨﻣ
-
-Save power by lowering refresh rate (higher input latency)
-== (ﺮﺗﻻﺎﺑ ﯼﺩﻭﺭﻭ ﺮﯿﺧﺄﺗ) ﯽﻧﺎﺳﺭﺯﻭﺮﺑ ﺥﺮﻧ ﺶﻫﺎﮐ ﺎﺑ ﯼﮊﺮﻧﺍ ﻑﺮﺼﻣ ﺭﺩ ﯽﯾﻮﺟ ﻪﻓﺮﺻ
 
 Settings file
 == ﺕﺎﻤﯿﻈﻨﺗ ﻞﯾﺎﻓ
@@ -1261,20 +1255,8 @@ Show other players' hook collision lines
 Hook collision line opacity
 == ﺏﻼﻗ ﺩﺭﻮﺧﺮﺑ ﻂﺧ ﺖﯿﻓﺎﻔﺷ
 
-Colors of the hook collision line, in case of a possible collision with:
-== :ﺎﺑ ﯽﻟﺎﻤﺘﺣﺍ ﺩﺭﻮﺧﺮﺑ ﺕﺭﻮﺻ ﺭﺩ ،ﺏﻼﻗ ﺩﺭﻮﺧﺮﺑ ﻂﺧ ﯼﺎﻫ ﮓﻧﺭ
-
 Your movements are not taken into account when calculating the line colors
 == ﺩﻮﺷ ﯽﻤﻧ ﻪﺘﻓﺮﮔ ﺮﻈﻧ ﺭﺩ ﻁﻮﻄﺧ ﮓﻧﺭ ﻪﺒﺳﺎﺤﻣ ﻡﺎﮕﻨﻫ ﺭﺩ ﺎﻤﺷ ﺕﺎﮐﺮﺣ
-
-Nothing hookable
-== ﺮﯾﺬﭘﺎﻧ ﺏﻼﻗ
-
-Something hookable
-== ﺮﯾﺬﭘ ﺏﻼﻗ
-
-A Tee
-== ﯽﺗ
 
 Normal Color
 == ﯽﻟﻮﻤﻌﻣ ﮓﻧﺭ
@@ -1407,9 +1389,6 @@ https://wiki.ddnet.org/
 
 Tutorial
 == ﺵﺯﻮﻣﺁ
-
-Can't find a Tutorial server
-== ﺪﺸﻧ ﺍﺪﯿﭘ ﯽﺷﺯﻮﻣﺁ ﺭﻭﺮﺳ
 
 Server executable not found, can't run server
 == ﺩﺮﮐ ﺍﺮﺟﺍ ﻥﺍﻮﺗ ﯽﻤﻧ ﺍﺭ ﺭﻭﺮﺳ ،ﺪﺸﻧ ﺍﺪﯿﭘ ﺭﻭﺮﺳ ﯽﯾﺍﺮﺟﺍ ﻞﯾﺎﻓ
@@ -2025,6 +2004,12 @@ Active: Hook
 English translation by the DDNet Team
 == Persian translation by OneShadow, Quick, younesdevil, Player, ArAsH and Fàłłéñ
 
+Add clan
+== ﻦﻠﻛ ﻥﺩﺮﻛ ﻪﻓﺎﺿﺍ
+
+Add friend
+== ﺖﺳﻭﺩ ﻥﺩﺮﻛ ﻪﻓﺎﺻﺍ
+
 [Graphics error]
 Out of VRAM. Try setting 'cl_skins_loaded_max' to a lower value or remove custom assets (skins, entities, etc.), especially those with high resolution.
 == 
@@ -2048,6 +2033,9 @@ Team successfully saved by %s. The database connection failed, using generated s
 == 
 
 Save failed!
+== 
+
+Hold Shift to be more precise.
 == 
 
 Auto-sync player camera
@@ -2076,8 +2064,15 @@ Active
 Loading maps…
 == 
 
+Dummy is not connected
+== 
+
 [Spectating]
 Following %d: %s
+== 
+
+[Important alert message]
+Tap to dismiss…
 == 
 
 [Important alert message]
@@ -2096,6 +2091,12 @@ Server could not be started
 Loading map
 == 
 
+Initializing layers
+== 
+
+Joining Tutorial server
+== 
+
 There's an unsaved change in the touch controls editor, you might want to save it.
 == 
 
@@ -2103,6 +2104,33 @@ This name cannot be used for files and folders
 == 
 
 You will be disconnected from the server.
+== 
+
+Could not get server list from master server
+== 
+
+There are no Tutorial servers available
+== 
+
+Retrying…
+== 
+
+Error joining Tutorial server
+== 
+
+Could not find a Tutorial server. Check your internet connection.
+== 
+
+You're playing on a local server because no online Tutorial server could be found.\n\nYour record will only be saved locally.
+== 
+
+Could not find online Tutorial server.\nStarting and connecting to local server…
+== 
+
+Waiting for local server to stop…
+== 
+
+Waiting for local server to start…
 == 
 
 Error checking player name
@@ -2114,13 +2142,13 @@ Could not check for existing player with your name. Check your internet connecti
 Start and connect to local server
 == 
 
-Could not get server list from master server
+Error loading communities
 == 
 
-Add clan
+Click to remove this community from your favorites.
 == 
 
-Add friend
+Click to add this community to your favorites.
 == 
 
 [Demo playback]
@@ -2132,6 +2160,15 @@ Go to Live
 == 
 
 Map size
+== 
+
+Refresh the demo list
+== 
+
+Open the selected folder
+== 
+
+Play the selected demo
 == 
 
 Are you sure that you want to disconnect and play this demo?
@@ -2301,6 +2338,10 @@ Active color
 Inactive color
 == 
 
+[Direct touch input]
+Relative aim
+== 
+
 Preview visibilities
 == 
 
@@ -2417,6 +2458,10 @@ Joystick Aim
 == 
 
 [Predefined touch button behaviors]
+Joystick Relative Aim
+== 
+
+[Predefined touch button behaviors]
 Joystick Fire
 == 
 
@@ -2457,6 +2502,9 @@ Virtual joystick which uses the active action.
 Virtual joystick which only aims without using an action.
 == 
 
+Virtual joystick which only aims and moves the mouse pointer relatively.
+== 
+
 Virtual joystick which always uses fire.
 == 
 
@@ -2487,28 +2535,7 @@ Demo player is currently active.
 The extra menu with the given number is activated.
 == 
 
-Saves file
-== 
-
-Open the saves file
-== 
-
-This skin name cannot be used.
-== 
-
-Skin could not be loaded due to an error. Check the local console for details.
-== 
-
-Skin could not be found.
-== 
-
-No skins match your filter criteria
-== 
-
-Show FPS
-== 
-
-Renders your frame rate in the top right
+Credits
 == 
 
 Show spectator cursor
@@ -2576,22 +2603,110 @@ Preview player's name plate
 Preview dummy's name plate
 == 
 
+Colors of the hook collision line:
+== 
+
+[Hook collision line color]
+When nothing is hookable
+== 
+
+[Hook collision line color]
+When something is hookable
+== 
+
+[Hook collision line color]
+When a Tee is hookable
+== 
+
+[Hook collision line color]
+Hook collision line tip
+== 
+
 Dragger Outline Color
 == 
 
 Dragger Inner Color
 == 
 
-Show background quads
+Teleport to cursor
 == 
 
-AntiPing: prediction margin
+Teleport dummy to cursor
 == 
 
 Scoreboard cursor
 == 
 
+Practice
+== 
+
+Show background quads
+== 
+
+Prediction margin
+== 
+
+Predict events (experimental)
+== 
+
+[AntiPing: predict other players]
+Off
+== 
+
+[AntiPing: predict other players]
+All
+== 
+
+[AntiPing: predict other players]
+Interact
+== 
+
+Always predict frozen players
+== 
+
+Update Rate
+== 
+
+Save power by lowering update rate (higher input latency)
+== 
+
+Saves file
+== 
+
+Open the saves file
+== 
+
+Show FPS
+== 
+
+Renders your frame rate in the top right
+== 
+
+No country flags match your filter criteria
+== 
+
+This skin name cannot be used.
+== 
+
+Skin could not be loaded due to an error. Check the local console for details.
+== 
+
+Skin could not be found.
+== 
+
+No skins match your filter criteria
+== 
+
+Join
+== 
+
 Download
+== 
+
+not bound
+== 
+
+Show cursor
 == 
 
 Unmute

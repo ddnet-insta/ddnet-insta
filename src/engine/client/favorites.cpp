@@ -1,5 +1,7 @@
 #include <base/log.h>
-#include <base/system.h>
+#include <base/mem.h>
+#include <base/net.h>
+#include <base/str.h>
 
 #include <engine/favorites.h>
 #include <engine/shared/config.h>
@@ -42,22 +44,9 @@ void CFavorites::OnConfigSave(IConfigManager *pConfigManager)
 		}
 		for(int i = 0; i < Entry.m_NumAddrs; i++)
 		{
-			char aAddr[NETADDR_MAXSTRSIZE];
+			char aAddr[NETADDR_URL_MAXSTRSIZE];
 			char aBuffer[128];
-			net_addr_str(&Entry.m_aAddrs[i], aBuffer, sizeof(aBuffer), true);
-
-			if(Entry.m_aAddrs[i].type & NETTYPE_TW7)
-			{
-				str_format(
-					aAddr,
-					sizeof(aAddr),
-					"tw-0.7+udp://%s",
-					aBuffer);
-			}
-			else
-			{
-				str_copy(aAddr, aBuffer);
-			}
+			net_addr_url_str(&Entry.m_aAddrs[i], aAddr, sizeof(aAddr), true);
 
 			if(!Entry.m_AllowPing)
 			{
@@ -165,6 +154,7 @@ void CFavorites::Add(const NETADDR *pAddrs, int NumAddrs)
 		{
 			if(pEntry->m_aAddrs[j] == pAddrs[i])
 			{
+				m_ByAddr.erase(pAddrs[i]);
 				pEntry->m_aAddrs[j] = pEntry->m_aAddrs[pEntry->m_NumAddrs - 1];
 				pEntry->m_NumAddrs -= 1;
 				break;

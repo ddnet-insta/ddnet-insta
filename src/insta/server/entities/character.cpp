@@ -68,11 +68,7 @@ float CCharacter::DistToTouchingTile(int Tile)
 		{
 			if((Collision()->GetIndex(PosX, PosY) == Tile))
 			{
-				vec2 TileCenter = vec2(PosX, PosY);
-				TileCenter.x *= 32;
-				TileCenter.y *= 32;
-				TileCenter.x += 16;
-				TileCenter.y += 16;
+				vec2 TileCenter = vec2(PosX * 32 + 16, PosY * 32 + 16);
 				float Dist = distance(TileCenter, TeeCenter);
 				if(Dist < ClosestDistance)
 					ClosestDistance = Dist;
@@ -89,9 +85,7 @@ float CCharacter::DistToTouchingTile(int Tile)
 		{
 			if((Collision()->GetFrontIndex(PosX, PosY) == Tile))
 			{
-				vec2 TileCenter = vec2(PosX / 32, PosY / 32);
-				TileCenter.x += 16;
-				TileCenter.y += 16;
+				vec2 TileCenter = vec2(PosX * 32 + 16, PosY * 32 + 16);
 				float Dist = distance(TileCenter, TeeCenter);
 				if(Dist < ClosestDistance)
 					ClosestDistance = Dist;
@@ -101,6 +95,23 @@ float CCharacter::DistToTouchingTile(int Tile)
 
 #undef NOT_FOUND
 	return ClosestDistance;
+}
+
+int CCharacter::GetActiveWeaponForReload() const
+{
+	if(g_Config.m_SvPerWeaponReload)
+		return m_Core.m_ActiveWeapon;
+	return 0;
+}
+
+void CCharacter::SetReloadTimer(int Delay)
+{
+	m_aReloadTimers[GetActiveWeaponForReload()] = Delay;
+}
+
+int CCharacter::ReloadTimer() const
+{
+	return m_aReloadTimers[GetActiveWeaponForReload()];
 }
 
 void CCharacter::AmmoRegen()
@@ -122,7 +133,7 @@ void CCharacter::AmmoRegen()
 	if(AmmoRegenTime && m_Core.m_aWeapons[m_Core.m_ActiveWeapon].m_Ammo >= 0)
 	{
 		// If equipped and not active, regen ammo?
-		if(m_ReloadTimer <= 0)
+		if(ReloadTimer() <= 0)
 		{
 			if(m_Core.m_aWeapons[m_Core.m_ActiveWeapon].m_AmmoRegenStart < 0)
 				m_Core.m_aWeapons[m_Core.m_ActiveWeapon].m_AmmoRegenStart = Server()->Tick();
@@ -130,7 +141,7 @@ void CCharacter::AmmoRegen()
 			if((Server()->Tick() - m_Core.m_aWeapons[m_Core.m_ActiveWeapon].m_AmmoRegenStart) >= AmmoRegenTime * Server()->TickSpeed() / 1000)
 			{
 				// Add some ammo
-				m_Core.m_aWeapons[m_Core.m_ActiveWeapon].m_Ammo = minimum(m_Core.m_aWeapons[m_Core.m_ActiveWeapon].m_Ammo + 1, MaxAmmo);
+				m_Core.m_aWeapons[m_Core.m_ActiveWeapon].m_Ammo = std::min(m_Core.m_aWeapons[m_Core.m_ActiveWeapon].m_Ammo + 1, MaxAmmo);
 				m_Core.m_aWeapons[m_Core.m_ActiveWeapon].m_AmmoRegenStart = -1;
 			}
 		}
@@ -159,19 +170,6 @@ void CCharacter::ResetInstaSettings()
 		m_Core.m_aWeapons[WEAPON_GRENADE].m_AmmoRegenStart = -1;
 		m_Core.m_aWeapons[WEAPON_GRENADE].m_Ammo = Ammo;
 	}
-}
-
-void CCharacter::Rainbow(bool Activate)
-{
-	if(Activate == m_Rainbow)
-		return;
-
-	m_Rainbow = Activate;
-
-	if(Activate)
-		GetPlayer()->m_SkinInfoManager.SetUseCustomColor(ESkinPrio::RAINBOW, true);
-	else
-		GetPlayer()->m_SkinInfoManager.UnsetAll(ESkinPrio::RAINBOW);
 }
 
 void CCharacter::PlayerGetBall()

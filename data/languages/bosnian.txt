@@ -884,6 +884,9 @@ Best
 English translation by the DDNet Team
 == Bosnian translation by *** and MikiGamer
 
+Add friend
+== Dodaj prijatelja
+
 [Graphics error]
 Failed during initialization. Try to change gfx_backend to OpenGL or Vulkan in settings_ddnet.cfg in the config directory and try again.
 == 
@@ -1016,6 +1019,9 @@ Team successfully saved by %s. The database connection failed, using generated s
 Save failed!
 == 
 
+Hold Shift to be more precise.
+== 
+
 Auto-sync player camera
 == 
 
@@ -1072,6 +1078,9 @@ Loading commands…
 Loading maps…
 == 
 
+Dummy is not connected
+== 
+
 Debug mode enabled. Press Ctrl+Shift+D to disable debug mode.
 == 
 
@@ -1097,6 +1106,10 @@ Following %s
 
 [Spectating Camera Mode Icon]
 AUTO
+== 
+
+[Important alert message]
+Tap to dismiss…
 == 
 
 [Important alert message]
@@ -1130,7 +1143,7 @@ Some map images could not be loaded. Check the local console for details.
 Loading map
 == 
 
-Uploading map data to GPU
+Initializing layers
 == 
 
 Some map sounds could not be loaded. Check the local console for details.
@@ -1155,6 +1168,9 @@ Render complete
 == 
 
 Are you sure that you want to restart?
+== 
+
+Joining Tutorial server
 == 
 
 Existing Player
@@ -1217,6 +1233,39 @@ Join Tutorial Server
 Skip Tutorial
 == 
 
+Getting server list from master server
+== 
+
+Could not get server list from master server
+== 
+
+There are no Tutorial servers available
+== 
+
+Please wait…
+== 
+
+Retrying…
+== 
+
+Error joining Tutorial server
+== 
+
+Could not find a Tutorial server. Check your internet connection.
+== 
+
+You're playing on a local server because no online Tutorial server could be found.\n\nYour record will only be saved locally.
+== 
+
+Could not find online Tutorial server.\nStarting and connecting to local server…
+== 
+
+Waiting for local server to stop…
+== 
+
+Waiting for local server to start…
+== 
+
 Cancel
 == 
 
@@ -1253,9 +1302,6 @@ Getting game info
 Requesting to join the game
 == 
 
-Theme
-== 
-
 Loading menu images
 == 
 
@@ -1280,16 +1326,10 @@ SA
 CHN
 == 
 
-Getting server list from master server
-== 
-
 No local servers found (ports %d-%d)
 == 
 
 Start and connect to local server
-== 
-
-Could not get server list from master server
 == 
 
 Example of usage
@@ -1314,6 +1354,15 @@ No login required
 == 
 
 Communities
+== 
+
+Error loading communities
+== 
+
+Click to remove this community from your favorites.
+== 
+
+Click to add this community to your favorites.
 == 
 
 Copy info
@@ -1357,9 +1406,6 @@ Are you sure that you want to remove the clan '%s' from your friends list?
 == 
 
 Add clan
-== 
-
-Add friend
 == 
 
 Server filter
@@ -1484,10 +1530,19 @@ Map size
 map not included
 == 
 
+Refresh the demo list
+== 
+
 Demos directory
 == 
 
 Open the directory that contains the demo files
+== 
+
+Open the selected folder
+== 
+
+Play the selected demo
 == 
 
 Are you sure that you want to disconnect and play this demo?
@@ -1509,9 +1564,6 @@ Unable to delete the folder '%s'. Make sure it's empty first.
 == 
 
 Dummy is not allowed on this server
-== 
-
-Please wait…
 == 
 
 Edit touch controls
@@ -1745,6 +1797,10 @@ Aim
 == 
 
 [Direct touch input]
+Relative aim
+== 
+
+[Direct touch input]
 Fire
 == 
 
@@ -1892,6 +1948,10 @@ Joystick Aim
 == 
 
 [Predefined touch button behaviors]
+Joystick Relative Aim
+== 
+
+[Predefined touch button behaviors]
 Joystick Fire
 == 
 
@@ -1932,6 +1992,9 @@ Virtual joystick which uses the active action.
 Virtual joystick which only aims without using an action.
 == 
 
+Virtual joystick which only aims and moves the mouse pointer relatively.
+== 
+
 Virtual joystick which always uses fire.
 == 
 
@@ -1962,130 +2025,6 @@ Demo player is currently active.
 The extra menu with the given number is activated.
 == 
 
-Smooth Dynamic Camera
-== 
-
-Skip the main menu
-== 
-
-[Hertz]
-Hz
-== 
-
-Save power by lowering refresh rate (higher input latency)
-== 
-
-Settings file
-== 
-
-Open the settings file
-== 
-
-Saves file
-== 
-
-Open the saves file
-== 
-
-Config directory
-== 
-
-Open the directory that contains the configuration and user files
-== 
-
-Themes directory
-== 
-
-Open the directory to add custom themes
-== 
-
-Max CSVs
-== 
-
-Dummy
-== 
-
-Player info change cooldown
-== 
-
-Download skins
-== 
-
-Download community skins
-== 
-
-This skin name cannot be used.
-== 
-
-Skin could not be loaded due to an error. Check the local console for details.
-== 
-
-Skin could not be found.
-== 
-
-Create a random skin
-== 
-
-Choose default eyes when joining a server
-== 
-
-No skins match your filter criteria
-== 
-
-Skin Database
-== 
-
-Skins directory
-== 
-
-Open the directory to add custom skins
-== 
-
-Windowed
-== 
-
-Windowed borderless
-== 
-
-Windowed fullscreen
-== 
-
-Desktop fullscreen
-== 
-
-Allows maps to render with more detail
-== 
-
-Show FPS
-== 
-
-Renders your frame rate in the top right
-== 
-
-Renderer
-== 
-
-default
-== 
-
-custom
-== 
-
-Graphics card
-== 
-
-auto
-== 
-
-Game sound volume
-== 
-
-Chat sound volume
-== 
-
-Background music volume
-== 
-
 Tee
 == 
 
@@ -2096,6 +2035,9 @@ DDNet
 == 
 
 Assets
+== 
+
+Credits
 == 
 
 HUD
@@ -2274,19 +2216,26 @@ Width of others' hook collision line
 Hook collision line opacity
 == 
 
-Colors of the hook collision line, in case of a possible collision with:
+Colors of the hook collision line:
 == 
 
 Your movements are not taken into account when calculating the line colors
 == 
 
-Nothing hookable
+[Hook collision line color]
+When nothing is hookable
 == 
 
-Something hookable
+[Hook collision line color]
+When something is hookable
 == 
 
-A Tee
+[Hook collision line color]
+When a Tee is hookable
+== 
+
+[Hook collision line color]
+Hook collision line tip
 == 
 
 Preview 'Hook collisions' being pressed
@@ -2340,75 +2289,6 @@ Dragger Inner Color
 Set all to Rifle
 == 
 
-Enable ghost
-== 
-
-When you cross the start line, show a ghost tee replicating the movements of your best time
-== 
-
-Opacity
-== 
-
-Only save improvements
-== 
-
-Overlay entities
-== 
-
-Adjust the opacity of entities belonging to other teams, such as tees and name plates
-== 
-
-Show background quads
-== 
-
-Quads are used for background decoration
-== 
-
-AntiPing
-== 
-
-Tries to predict other entities to give a feel of low latency
-== 
-
-AntiPing: prediction margin
-== 
-
-Background
-== 
-
-Regular background color
-== 
-
-Entities background color
-== 
-
-Use current map as background
-== 
-
-Run on join
-== 
-
-Chat command (e.g. showall 1)
-== 
-
-Unregister protocol and file extensions
-== 
-
-Basic
-== 
-
-Custom
-== 
-
-Are you sure that you want to delete '%s'?
-== 
-
-Delete skin
-== 
-
-Unable to delete skin
-== 
-
 Emoticons
 == 
 
@@ -2430,6 +2310,12 @@ Open the directory to add custom assets
 Chat command
 == 
 
+Teleport to cursor
+== 
+
+Teleport dummy to cursor
+== 
+
 Scoreboard cursor
 == 
 
@@ -2443,6 +2329,15 @@ Mouse
 == 
 
 Controller
+== 
+
+Dummy
+== 
+
+Practice
+== 
+
+Custom
 == 
 
 Ingame mouse sens.
@@ -2486,6 +2381,220 @@ Status
 Aim bind
 == 
 
+Enable ghost
+== 
+
+When you cross the start line, show a ghost tee replicating the movements of your best time
+== 
+
+Opacity
+== 
+
+Only save improvements
+== 
+
+Overlay entities
+== 
+
+Adjust the opacity of entities belonging to other teams, such as tees and name plates
+== 
+
+Show background quads
+== 
+
+Quads are used for background decoration
+== 
+
+Prediction margin
+== 
+
+Predict events (experimental)
+== 
+
+AntiPing
+== 
+
+Tries to predict other entities to give a feel of low latency
+== 
+
+[AntiPing: predict other players]
+Off
+== 
+
+[AntiPing: predict other players]
+All
+== 
+
+[AntiPing: predict other players]
+Interact
+== 
+
+Always predict frozen players
+== 
+
+Background
+== 
+
+Regular background color
+== 
+
+Entities background color
+== 
+
+Use current map as background
+== 
+
+Run on join
+== 
+
+Chat command (e.g. showall 1)
+== 
+
+Unregister protocol and file extensions
+== 
+
+Smooth Dynamic Camera
+== 
+
+Skip the main menu
+== 
+
+[Hertz]
+Hz
+== 
+
+Update Rate
+== 
+
+Save power by lowering update rate (higher input latency)
+== 
+
+Settings file
+== 
+
+Open the settings file
+== 
+
+Saves file
+== 
+
+Open the saves file
+== 
+
+Config directory
+== 
+
+Open the directory that contains the configuration and user files
+== 
+
+Themes directory
+== 
+
+Open the directory to add custom themes
+== 
+
+Max CSVs
+== 
+
+Theme
+== 
+
+Windowed
+== 
+
+Windowed borderless
+== 
+
+Windowed fullscreen
+== 
+
+Desktop fullscreen
+== 
+
+Allows maps to render with more detail
+== 
+
+Show FPS
+== 
+
+Renders your frame rate in the top right
+== 
+
+Renderer
+== 
+
+default
+== 
+
+custom
+== 
+
+Graphics card
+== 
+
+auto
+== 
+
+Player info change cooldown
+== 
+
+No country flags match your filter criteria
+== 
+
+Game sound volume
+== 
+
+Chat sound volume
+== 
+
+Background music volume
+== 
+
+Download skins
+== 
+
+Download community skins
+== 
+
+This skin name cannot be used.
+== 
+
+Skin could not be loaded due to an error. Check the local console for details.
+== 
+
+Skin could not be found.
+== 
+
+Create a random skin
+== 
+
+Choose default eyes when joining a server
+== 
+
+No skins match your filter criteria
+== 
+
+Skin Database
+== 
+
+Skins directory
+== 
+
+Open the directory to add custom skins
+== 
+
+Basic
+== 
+
+Are you sure that you want to delete '%s'?
+== 
+
+Delete skin
+== 
+
+Unable to delete skin
+== 
+
 Discord
 == 
 
@@ -2498,10 +2607,10 @@ https://wiki.ddnet.org/
 Tutorial
 == 
 
-Can't find a Tutorial server
+Website
 == 
 
-Website
+Join
 == 
 
 Stop server
@@ -2532,6 +2641,12 @@ Super
 == 
 
 Team %d (%d/%d)
+== 
+
+not bound
+== 
+
+Show cursor
 == 
 
 Manual

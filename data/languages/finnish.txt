@@ -1153,9 +1153,6 @@ Team %d
 Some map images could not be loaded. Check the local console for details.
 == Joitakin kartan kuvia ei voitu ladata. Tarkasta paikallinen konsoli yksityiskohtia varten.
 
-Uploading map data to GPU
-== Ladataan karttatietoja GPU:lle
-
 Some map sounds could not be loaded. Check the local console for details.
 == Joitakin kartan ääniä ei voitu ladata. Tarkasta paikallinen konsoli yksityiskohtia varten.
 
@@ -1403,9 +1400,6 @@ Deactivate all
 Menu opened. Press Esc key again to close menu.
 == Valikko avattu. Paina Esc-näppäintä uudelleen sulkeaksesi valikon.
 
-Save power by lowering refresh rate (higher input latency)
-== Säästä virtaa alentamalla virkistystaajuutta (korkeampi viive syötteessä)
-
 Settings file
 == asetustiedosto
 
@@ -1630,20 +1624,8 @@ Hook collision line
 Hook collision line opacity
 == Koukku törmäysviivan läpinäkyvyys
 
-Colors of the hook collision line, in case of a possible collision with:
-== Koukun törmäysviivan värit mahdollisen törmäyksen tapauksessa:
-
 Your movements are not taken into account when calculating the line colors
 == Sinun liikkeitäsi ei oteta huomioon viivan värien laskennassa
-
-Nothing hookable
-== Ei mitään koukutettavaa
-
-Something hookable
-== Jotain koukutettavaa
-
-A Tee
-== Tee
 
 Show finish messages
 == Näytä maaliviiva viestit
@@ -1753,9 +1735,6 @@ Open the directory to add custom assets
 Tutorial
 == Tutoriali
 
-Can't find a Tutorial server
-== Ei voitu löytää Tutoriali palvelinta
-
 Server executable not found, can't run server
 == Serverin suoritettavaa tiedostoa ei löytynyt, palvelinta ei voitu käynnistää
 
@@ -1777,6 +1756,12 @@ Moved ingame
 [Translation credits: Add your own name here when you update translations]
 English translation by the DDNet Team
 == Finnish translation by ziltoide, Misse, Igrekyll and ƤØŢĀŤ0Co
+
+Add clan
+== Lisää klaani
+
+Add friend
+== Lisää ystävä
 
 [Graphics error]
 Out of VRAM. Try setting 'cl_skins_loaded_max' to a lower value or remove custom assets (skins, entities, etc.), especially those with high resolution.
@@ -1818,6 +1803,9 @@ Team successfully saved by %s. The database connection failed, using generated s
 Save failed!
 == 
 
+Hold Shift to be more precise.
+== 
+
 Auto-sync player camera
 == 
 
@@ -1844,6 +1832,9 @@ Active
 Loading maps…
 == 
 
+Dummy is not connected
+== 
+
 [Spectating]
 Following %d: %s
 == 
@@ -1854,6 +1845,10 @@ Following %s
 
 [Spectating Camera Mode Icon]
 AUTO
+== 
+
+[Important alert message]
+Tap to dismiss…
 == 
 
 [Important alert message]
@@ -1875,6 +1870,12 @@ Server could not be started
 Loading map
 == 
 
+Initializing layers
+== 
+
+Joining Tutorial server
+== 
+
 Save skin
 == 
 
@@ -1888,6 +1889,36 @@ This name cannot be used for files and folders
 == 
 
 You will be disconnected from the server.
+== 
+
+Could not get server list from master server
+== 
+
+There are no Tutorial servers available
+== 
+
+Please wait…
+== 
+
+Retrying…
+== 
+
+Error joining Tutorial server
+== 
+
+Could not find a Tutorial server. Check your internet connection.
+== 
+
+You're playing on a local server because no online Tutorial server could be found.\n\nYour record will only be saved locally.
+== 
+
+Could not find online Tutorial server.\nStarting and connecting to local server…
+== 
+
+Waiting for local server to stop…
+== 
+
+Waiting for local server to start…
 == 
 
 Error checking player name
@@ -1911,10 +1942,16 @@ No local servers found (ports %d-%d)
 Start and connect to local server
 == 
 
-Could not get server list from master server
+Example of usage
 == 
 
-Example of usage
+Error loading communities
+== 
+
+Click to remove this community from your favorites.
+== 
+
+Click to add this community to your favorites.
 == 
 
 Online friends (%d)
@@ -1924,12 +1961,6 @@ Add friends by entering their name below or by clicking their name in the player
 == 
 
 Add clanmates by entering their clan below and leaving the name blank.
-== 
-
-Add clan
-== 
-
-Add friend
 == 
 
 [Demo playback]
@@ -1946,13 +1977,19 @@ Toggle auto camera
 Map size
 == 
 
+Refresh the demo list
+== 
+
+Open the selected folder
+== 
+
+Play the selected demo
+== 
+
 Are you sure that you want to disconnect and play this demo?
 == 
 
 Dummy is not allowed on this server
-== 
-
-Please wait…
 == 
 
 Edit touch controls
@@ -2165,6 +2202,10 @@ Aim
 == 
 
 [Direct touch input]
+Relative aim
+== 
+
+[Direct touch input]
 Fire
 == 
 
@@ -2312,6 +2353,10 @@ Joystick Aim
 == 
 
 [Predefined touch button behaviors]
+Joystick Relative Aim
+== 
+
+[Predefined touch button behaviors]
 Joystick Fire
 == 
 
@@ -2352,6 +2397,9 @@ Virtual joystick which uses the active action.
 Virtual joystick which only aims without using an action.
 == 
 
+Virtual joystick which only aims and moves the mouse pointer relatively.
+== 
+
 Virtual joystick which always uses fire.
 == 
 
@@ -2382,35 +2430,10 @@ Demo player is currently active.
 The extra menu with the given number is activated.
 == 
 
-[Hertz]
-Hz
-== 
-
-Saves file
-== 
-
-Open the saves file
-== 
-
-This skin name cannot be used.
-== 
-
-Skin could not be loaded due to an error. Check the local console for details.
-== 
-
-Skin could not be found.
-== 
-
-No skins match your filter criteria
-== 
-
-Show FPS
-== 
-
-Renders your frame rate in the top right
-== 
-
 Tee
+== 
+
+Credits
 == 
 
 Show spectator cursor
@@ -2505,6 +2528,25 @@ Width of your own hook collision line
 Width of others' hook collision line
 == 
 
+Colors of the hook collision line:
+== 
+
+[Hook collision line color]
+When nothing is hookable
+== 
+
+[Hook collision line color]
+When something is hookable
+== 
+
+[Hook collision line color]
+When a Tee is hookable
+== 
+
+[Hook collision line color]
+Hook collision line tip
+== 
+
 Preview 'Hook collisions' being pressed
 == 
 
@@ -2514,16 +2556,86 @@ Dragger Outline Color
 Dragger Inner Color
 == 
 
-Show background quads
+Converse
 == 
 
-AntiPing: prediction margin
+Teleport to cursor
 == 
 
-Basic
+Teleport dummy to cursor
+== 
+
+Scoreboard cursor
+== 
+
+Practice
 == 
 
 Custom
+== 
+
+Show background quads
+== 
+
+Prediction margin
+== 
+
+Predict events (experimental)
+== 
+
+[AntiPing: predict other players]
+Off
+== 
+
+[AntiPing: predict other players]
+All
+== 
+
+[AntiPing: predict other players]
+Interact
+== 
+
+Always predict frozen players
+== 
+
+[Hertz]
+Hz
+== 
+
+Update Rate
+== 
+
+Save power by lowering update rate (higher input latency)
+== 
+
+Saves file
+== 
+
+Open the saves file
+== 
+
+Show FPS
+== 
+
+Renders your frame rate in the top right
+== 
+
+No country flags match your filter criteria
+== 
+
+This skin name cannot be used.
+== 
+
+Skin could not be loaded due to an error. Check the local console for details.
+== 
+
+Skin could not be found.
+== 
+
+No skins match your filter criteria
+== 
+
+Basic
 == 
 
 Are you sure that you want to delete '%s'?
@@ -2535,10 +2647,7 @@ Delete skin
 Unable to delete skin
 == 
 
-Converse
-== 
-
-Scoreboard cursor
+Join
 == 
 
 Download
@@ -2553,6 +2662,12 @@ Download
 == 
 
 Team %d (%d/%d)
+== 
+
+not bound
+== 
+
+Show cursor
 == 
 
 Unmute

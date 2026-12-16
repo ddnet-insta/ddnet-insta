@@ -1,7 +1,11 @@
 #include "ghost.h"
 
+#include <base/bytes.h>
+#include <base/dbg.h>
+#include <base/io.h>
 #include <base/log.h>
-#include <base/system.h>
+#include <base/mem.h>
+#include <base/str.h>
 
 #include <engine/shared/compression.h>
 #include <engine/shared/config.h>
@@ -45,7 +49,7 @@ void CGhostRecorder::Init()
 	m_pStorage = Kernel()->RequestInterface<IStorage>();
 }
 
-int CGhostRecorder::Start(const char *pFilename, const char *pMap, const SHA256_DIGEST &MapSha256, const char *pName)
+bool CGhostRecorder::Start(const char *pFilename, const char *pMap, const SHA256_DIGEST &MapSha256, const char *pName)
 {
 	dbg_assert(!m_File, "File already open");
 
@@ -53,7 +57,7 @@ int CGhostRecorder::Start(const char *pFilename, const char *pMap, const SHA256_
 	if(!m_File)
 	{
 		log_info_color(LOG_COLOR_GHOST, "ghost_recorder", "Unable to open '%s' for recording", pFilename);
-		return -1;
+		return false;
 	}
 	str_copy(m_aFilename, pFilename);
 
@@ -67,11 +71,11 @@ int CGhostRecorder::Start(const char *pFilename, const char *pMap, const SHA256_
 	Header.m_MapSha256 = MapSha256;
 	io_write(m_File, &Header, sizeof(Header));
 
-	m_LastItem.Reset();
+	m_LastItem = std::nullopt;
 	ResetBuffer();
 
 	log_info_color(LOG_COLOR_GHOST, "ghost_recorder", "Recording to '%s'", pFilename);
-	return 0;
+	return true;
 }
 
 void CGhostRecorder::ResetBuffer()
@@ -104,20 +108,23 @@ void CGhostRecorder::WriteData(int Type, const void *pData, size_t Size)
 		FlushChunk();
 	}
 
-	CGhostItem Data(Type);
+	CGhostItem Data;
 	mem_copy(Data.m_aData, pData, Size);
-	if(m_LastItem.m_Type == Data.m_Type)
+	Data.m_Size = Size;
+	Data.m_Type = Type;
+	if(m_LastItem.has_value() && m_LastItem.value().m_Type == Data.m_Type)
 	{
-		DiffItem((const uint32_t *)m_LastItem.m_aData, (const uint32_t *)Data.m_aData, (uint32_t *)m_pBufferPos, Size / sizeof(uint32_t));
+		dbg_assert(m_LastItem.value().m_Size == Data.m_Size, "Size mismatch between current and last item");
+		DiffItem((const uint32_t *)m_LastItem.value().m_aData, (const uint32_t *)Data.m_aData, (uint32_t *)m_pBufferPos, Data.m_Size / sizeof(uint32_t));
 	}
 	else
 	{
 		FlushChunk();
-		mem_copy(m_pBufferPos, Data.m_aData, Size);
+		mem_copy(m_pBufferPos, Data.m_aData, Data.m_Size);
 	}
 
 	m_LastItem = Data;
-	m_pBufferPos += Size;
+	m_pBufferPos += Data.m_Size;
 	m_BufferNumItems++;
 	if(m_BufferNumItems >= NUM_ITEMS_PER_CHUNK)
 	{
@@ -135,12 +142,13 @@ void CGhostRecorder::FlushChunk()
 		return;
 	}
 	dbg_assert(Size % sizeof(uint32_t) == 0, "Chunk size invalid");
+	dbg_assert(m_LastItem.has_value(), "Tried to flush chunk without last item");
 
 	Size = CVariableInt::Compress(m_aBuffer, Size, m_aBufferTemp, sizeof(m_aBufferTemp));
 	if(Size < 0)
 	{
 		log_info_color(LOG_COLOR_GHOST, "ghost_recorder", "Failed to write chunk to '%s': error during intpack compression", m_aFilename);
-		m_LastItem.Reset();
+		m_LastItem = std::nullopt;
 		ResetBuffer();
 		return;
 	}
@@ -149,13 +157,13 @@ void CGhostRecorder::FlushChunk()
 	if(Size < 0)
 	{
 		log_info_color(LOG_COLOR_GHOST, "ghost_recorder", "Failed to write chunk to '%s': error during network compression", m_aFilename);
-		m_LastItem.Reset();
+		m_LastItem = std::nullopt;
 		ResetBuffer();
 		return;
 	}
 
 	unsigned char aChunkHeader[4];
-	aChunkHeader[0] = m_LastItem.m_Type & 0xff;
+	aChunkHeader[0] = m_LastItem.value().m_Type & 0xff;
 	aChunkHeader[1] = m_BufferNumItems & 0xff;
 	aChunkHeader[2] = (Size >> 8) & 0xff;
 	aChunkHeader[3] = Size & 0xff;
@@ -163,7 +171,7 @@ void CGhostRecorder::FlushChunk()
 	io_write(m_File, aChunkHeader, sizeof(aChunkHeader));
 	io_write(m_File, m_aBuffer, Size);
 
-	m_LastItem.Reset();
+	m_LastItem = std::nullopt;
 	ResetBuffer();
 }
 
@@ -181,7 +189,7 @@ void CGhostRecorder::Stop(int Ticks, int Time)
 		FlushChunk();
 
 		// write number of ticks and time
-		io_seek(m_File, offsetof(CGhostHeader, m_aNumTicks), IOSEEK_START);
+		io_seek(m_File, offsetof(CGhostHeader, m_aNumTicks), EIoSeekOrigin::START);
 
 		unsigned char aNumTicks[sizeof(int32_t)];
 		uint_to_bytes_be(aNumTicks, Ticks);
@@ -233,16 +241,33 @@ IOHANDLE CGhostLoader::ReadHeader(CGhostHeader &Header, const char *pFilename, c
 		log_error_color(LOG_COLOR_GHOST, "ghost_loader", "Failed to open ghost file '%s' for reading", pFilename);
 		return nullptr;
 	}
+	const int64_t FileSize = io_length(File);
 
-	if(io_read(File, &Header, sizeof(Header)) != sizeof(Header))
+	if(io_read(File, &Header, sizeof(Header) - sizeof(SHA256_DIGEST)) != sizeof(Header) - sizeof(SHA256_DIGEST))
 	{
 		log_error_color(LOG_COLOR_GHOST, "ghost_loader", "Failed to read ghost file '%s': failed to read header", pFilename);
 		io_close(File);
 		return nullptr;
 	}
 
-	if(!ValidateHeader(Header, pFilename) ||
-		!CheckHeaderMap(Header, pFilename, pMap, MapSha256, MapCrc, LogMapMismatch))
+	if(!ValidateHeader(Header, pFilename, FileSize))
+	{
+		io_close(File);
+		return nullptr;
+	}
+
+	if(Header.m_Version < 6)
+	{
+		mem_zero(&Header.m_MapSha256, sizeof(Header.m_MapSha256));
+	}
+	else if(io_read(File, &Header.m_MapSha256, sizeof(SHA256_DIGEST)) != sizeof(SHA256_DIGEST))
+	{
+		log_error_color(LOG_COLOR_GHOST, "ghost_loader", "Failed to read ghost file '%s': failed to read header map SHA256", pFilename);
+		io_close(File);
+		return nullptr;
+	}
+
+	if(!CheckHeaderMap(Header, pFilename, pMap, MapSha256, MapCrc, LogMapMismatch))
 	{
 		io_close(File);
 		return nullptr;
@@ -251,7 +276,7 @@ IOHANDLE CGhostLoader::ReadHeader(CGhostHeader &Header, const char *pFilename, c
 	return File;
 }
 
-bool CGhostLoader::ValidateHeader(const CGhostHeader &Header, const char *pFilename) const
+bool CGhostLoader::ValidateHeader(const CGhostHeader &Header, const char *pFilename, int64_t FileSize) const
 {
 	if(mem_comp(Header.m_aMarker, gs_aHeaderMarker, sizeof(gs_aHeaderMarker)) != 0)
 	{
@@ -278,7 +303,7 @@ bool CGhostLoader::ValidateHeader(const CGhostHeader &Header, const char *pFilen
 	}
 
 	const int NumTicks = Header.GetTicks();
-	if(NumTicks <= 0)
+	if(NumTicks <= 0 || NumTicks > MAX_TICK - MIN_TICK || NumTicks > FileSize)
 	{
 		log_error_color(LOG_COLOR_GHOST, "ghost_loader", "Failed to read ghost file '%s': number of ticks '%d' is invalid", pFilename, NumTicks);
 		return false;
@@ -347,16 +372,11 @@ bool CGhostLoader::Load(const char *pFilename, const char *pMap, const SHA256_DI
 		return false;
 	}
 
-	if(Header.m_Version < 6)
-	{
-		io_skip(File, -(int)sizeof(SHA256_DIGEST));
-	}
-
 	m_File = File;
 	str_copy(m_aFilename, pFilename);
 	m_Header = Header;
 	m_Info = m_Header.ToGhostInfo();
-	m_LastItem.Reset();
+	m_LastItem = std::nullopt;
 	ResetBuffer();
 	return true;
 }
@@ -365,13 +385,18 @@ bool CGhostLoader::ReadChunk(int *pType)
 {
 	if(m_Header.m_Version != 4)
 	{
-		m_LastItem.Reset();
+		m_LastItem = std::nullopt;
 	}
 	ResetBuffer();
 
 	unsigned char aChunkHeader[4];
-	if(io_read(m_File, aChunkHeader, sizeof(aChunkHeader)) != sizeof(aChunkHeader))
+	const unsigned ReadHeaderSize = io_read(m_File, aChunkHeader, sizeof(aChunkHeader));
+	if(ReadHeaderSize != sizeof(aChunkHeader))
 	{
+		if(ReadHeaderSize != 0)
+		{
+			log_error_color(LOG_COLOR_GHOST, "ghost_loader", "Failed to read ghost file '%s': chunk header truncated", m_aFilename);
+		}
 		return false; // EOF
 	}
 
@@ -415,7 +440,8 @@ bool CGhostLoader::ReadNextType(int *pType)
 
 	if(m_BufferCurItem != m_BufferPrevItem && m_BufferCurItem < m_BufferNumItems)
 	{
-		*pType = m_LastItem.m_Type;
+		dbg_assert(m_LastItem.has_value(), "Buffer contains items but last item is unset");
+		*pType = m_LastItem.value().m_Type;
 	}
 	else if(!ReadChunk(pType))
 	{
@@ -450,20 +476,23 @@ bool CGhostLoader::ReadData(int Type, void *pData, size_t Size)
 		return false;
 	}
 
-	CGhostItem Data(Type);
-	if(m_LastItem.m_Type == Data.m_Type)
+	CGhostItem Data;
+	Data.m_Size = Size;
+	Data.m_Type = Type;
+	if(m_LastItem.has_value() && m_LastItem.value().m_Type == Data.m_Type)
 	{
-		UndiffItem((const uint32_t *)m_LastItem.m_aData, (const uint32_t *)m_pBufferPos, (uint32_t *)Data.m_aData, Size / sizeof(uint32_t));
+		dbg_assert(m_LastItem.value().m_Size == Data.m_Size, "Size mismatch between current and last item");
+		UndiffItem((const uint32_t *)m_LastItem.value().m_aData, (const uint32_t *)m_pBufferPos, (uint32_t *)Data.m_aData, Data.m_Size / sizeof(uint32_t));
 	}
 	else
 	{
-		mem_copy(Data.m_aData, m_pBufferPos, Size);
+		mem_copy(Data.m_aData, m_pBufferPos, Data.m_Size);
 	}
 
-	mem_copy(pData, Data.m_aData, Size);
+	mem_copy(pData, Data.m_aData, Data.m_Size);
 
 	m_LastItem = Data;
-	m_pBufferPos += Size;
+	m_pBufferPos += Data.m_Size;
 	m_BufferCurItem++;
 	return true;
 }

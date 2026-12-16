@@ -1,6 +1,6 @@
-[![DDraceNetwork](other/ddnet-insta.png)](https://ddnet.tw) [![](https://github.com/ddnet-insta/ddnet-insta/workflows/Build/badge.svg)](https://github.com/ddnet-insta/ddnet-insta/actions?query=workflow%3ABuild+event%3Apush+branch%3Amaster)
+[![DDraceNetwork](other/ddnet-insta.png)](https://ddnet.org) [![](https://github.com/ddnet-insta/ddnet-insta/workflows/Build/badge.svg)](https://github.com/ddnet-insta/ddnet-insta/actions?query=workflow%3ABuild+event%3Apush+branch%3Amaster)
 
-DDNet-insta based on DDRaceNetwork, a Teeworlds mod. See the [website](https://ddnet.tw) for more information.
+DDNet-insta based on DDRaceNetwork, a Teeworlds mod. See the [website](https://ddnet.org) for more information.
 
 For build instructions visit the [ddnet repo](https://github.com/ddnet/ddnet).
 
@@ -129,6 +129,10 @@ On regular ddnet servers it is impossible for teeworlds clients to login using t
 In ddnet-insta it is possible for 0.7 players to send ``username:password`` as the password.
 And it will log them in if those are valid credentials.
 
+But be careful the teeworlds client can only send passwords with a length of up to 32 characters!
+And we use the password field for username, the separator and the password so all of them together
+have to be shorter than 32 characters or the login will not work.
+
 ## Lots of little fun opt in features
 
 By default ddnet-insta tries to be ready to be used in competitive games. Being as close to prior implementations
@@ -144,6 +148,11 @@ Most of the settings that affect the gameplay can be shown to the user with `sv_
 so they know what is going on:
 
 ![settings motd](https://raw.githubusercontent.com/ddnet-insta/images/master/settings_motd.png)
+
+## Remote admin console over ssh
+
+The rcon console can be exposed with an ssh server.
+Checkout the [rcon ssh section](./ddnet-insta/docs/ssh_rcon.md) for more details.
 
 ## Gametype support
 
@@ -227,11 +236,17 @@ Freeze next generation mode with grenade. One grenade hit freezes enemies.
 Frozen enemies can be sacrificed to the gods by killing them in special spikes.
 First player to reach the scorelimit wins.
 
+
+Make sure to checkout the [fng specific documentation](./ddnet-insta/docs/gamemodes/fng.md).
+
 ### solofng
 
 ``sv_gametype solofng``
 
 Like bolofng but with laser.
+
+
+Make sure to checkout the [fng specific documentation](./ddnet-insta/docs/gamemodes/fng.md).
 
 ### boomfng
 
@@ -239,11 +254,17 @@ Like bolofng but with laser.
 
 Like bolofng but with teams.
 
+
+Make sure to checkout the [fng specific documentation](./ddnet-insta/docs/gamemodes/fng.md).
+
 ### fng
 
 ``sv_gametype fng``
 
 Like boomfng but with laser.
+
+
+Make sure to checkout the [fng specific documentation](./ddnet-insta/docs/gamemodes/fng.md).
 
 ### TSmash
 
@@ -280,6 +301,12 @@ Last to survive wins.
 
 A ddrace based gametype where the goal is to kill others by throwing them into freeze tiles.
 It is a free for all mode where one kill gives one point and first to reach the scorelimit wins.
+
+### tblock
+
+``sv_gametype block``
+
+Like block but with teams.
 
 ### ddrace
 
@@ -427,3 +454,4 @@ There also is an [example for a simple python server consuming that data here](.
         ]
 }
 ```
+

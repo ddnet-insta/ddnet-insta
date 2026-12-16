@@ -651,9 +651,6 @@ Team %d
 Some map images could not be loaded. Check the local console for details.
 == Niektoré obrázky mapy sa nepodarilo načítať. Podrobnosti nájdete v miestnej konzole.
 
-Uploading map data to GPU
-== Nahrávanie dát máp do GPU
-
 Some map sounds could not be loaded. Check the local console for details.
 == Niektoré zvuky mapy nemožno načítať. Podrobnosti nájdete v miestnej konzole.
 
@@ -1105,9 +1102,6 @@ Skip the main menu
 Refresh Rate
 == Obnovovacia frekvencia
 
-Save power by lowering refresh rate (higher input latency)
-== Šetriť energiu znížením obnovovacej frekvencie (vyššia vstupná odozva)
-
 Settings file
 == Súbor s nastavením
 
@@ -1467,20 +1461,8 @@ Show other players' hook collision lines
 Hook collision line opacity
 == Nepriehľadnosť čiary kolízie háku
 
-Colors of the hook collision line, in case of a possible collision with:
-== Farby čiary kolízie háku v prípade kolízie s:
-
 Your movements are not taken into account when calculating the line colors
 == Váš pohyb sa pri výpočte farieb čiar neberie do úvahy
-
-Nothing hookable
-== Nič na zaháknutie
-
-Something hookable
-== Niečo na zaháknutie
-
-A Tee
-== Hráč
 
 Show kill messages
 == Zobraziť správy o zabití
@@ -1664,9 +1646,6 @@ https://wiki.ddnet.org/
 
 Tutorial
 == Výuka
-
-Can't find a Tutorial server
-== Nie je možné nájsť Výukový server
 
 Website
 == Web stránka
@@ -2190,9 +2169,6 @@ Dragger Outline Color
 Dragger Inner Color
 == Vnútorná Farba Ťahače
 
-AntiPing: prediction margin
-== AntiPing: marža predikcie
-
 Server could not be started. Make sure to grant the notification permission in the app settings so the server can run in the background.
 == Server sa nepodarilo spustiť. Uistite sa, že ste v nastavení aplikácie povolili oznámenie, aby server mohol bežať na pozadí.
 
@@ -2467,6 +2443,37 @@ Censor profanity
 Download
 == Stiahnuť
 
+Save failed!
+== Uloženie zlyhalo!
+
+[Important alert message]
+Press Esc or Tab to dismiss…
+== Stlačte Esc alebo Tab pre odmietnutie…
+
+Server alert
+== Upozornenie servera
+
+Moderator alert
+== Upozornenie moderátora
+
+Joining Tutorial server
+== Prípajanie na Tutoriálny server
+
+You will be disconnected from the server.
+== Budete odpojený zo servera
+
+Retrying…
+== Skúšanie znova…
+
+Start and connect to local server
+== Začat a pripojiť sa k lokálnemu serveru
+
+Add clan
+== Pridať klan
+
+Add friend
+== Pridať priateľa
+
 Team save in progress. You'll be able to load with '/load %s'
 == 
 
@@ -2479,32 +2486,59 @@ Team successfully saved by %s. The database connection failed, using generated s
 Team successfully saved by %s. The database connection failed, using generated save code instead to avoid collisions. Use '/load %s' on %s to continue
 == 
 
-Save failed!
+Hold Shift to be more precise.
+== Držte Shift pre lepšiu presnosť.
+
+Dummy is not connected
 == 
 
 [Important alert message]
-Press Esc or Tab to dismiss…
+Tap to dismiss…
 == 
 
-Server alert
-== 
-
-Moderator alert
+Initializing layers
 == 
 
 There's an unsaved change in the touch controls editor, you might want to save it.
 == 
 
-You will be disconnected from the server.
+There are no Tutorial servers available
 == 
 
-Start and connect to local server
+Error joining Tutorial server
 == 
 
-Add clan
+Could not find a Tutorial server. Check your internet connection.
 == 
 
-Add friend
+You're playing on a local server because no online Tutorial server could be found.\n\nYour record will only be saved locally.
+== 
+
+Could not find online Tutorial server.\nStarting and connecting to local server…
+== 
+
+Waiting for local server to stop…
+== 
+
+Waiting for local server to start…
+== 
+
+Error loading communities
+== 
+
+Click to remove this community from your favorites.
+== 
+
+Click to add this community to your favorites.
+== 
+
+Refresh the demo list
+== 
+
+Open the selected folder
+== 
+
+Play the selected demo
 == 
 
 Are you sure that you want to disconnect and play this demo?
@@ -2519,6 +2553,10 @@ Button browser
 You can select buttons directly in the list below, or long press on a touch button on the screen to select it. You can also move and resize buttons by touch.
 == 
 
+[Direct touch input]
+Relative aim
+== 
+
 Preview visibilities
 == 
 
@@ -2526,6 +2564,10 @@ You can manage your touch controls settings on this page. Only changes that are 
 == 
 
 Open DDNet Wiki
+== 
+
+[Predefined touch button behaviors]
+Joystick Relative Aim
 == 
 
 Buttons with this behavior execute console commands like regular key binds.
@@ -2561,6 +2603,9 @@ Virtual joystick which uses the active action.
 Virtual joystick which only aims without using an action.
 == 
 
+Virtual joystick which only aims and moves the mouse pointer relatively.
+== 
+
 Virtual joystick which always uses fire.
 == 
 
@@ -2591,10 +2636,80 @@ Demo player is currently active.
 The extra menu with the given number is activated.
 == 
 
-Show background quads
+Credits
+== 
+
+Colors of the hook collision line:
+== 
+
+[Hook collision line color]
+When nothing is hookable
+== 
+
+[Hook collision line color]
+When something is hookable
+== 
+
+[Hook collision line color]
+When a Tee is hookable
+== 
+
+[Hook collision line color]
+Hook collision line tip
+== 
+
+Teleport to cursor
+== 
+
+Teleport dummy to cursor
 == 
 
 Scoreboard cursor
+== 
+
+Practice
+== 
+
+Show background quads
+== 
+
+Prediction margin
+== 
+
+Predict events (experimental)
+== 
+
+[AntiPing: predict other players]
+Off
+== 
+
+[AntiPing: predict other players]
+All
+== 
+
+[AntiPing: predict other players]
+Interact
+== 
+
+Always predict frozen players
+== 
+
+Update Rate
+== 
+
+Save power by lowering update rate (higher input latency)
+== 
+
+No country flags match your filter criteria
+== 
+
+Join
+== 
+
+not bound
+== 
+
+Show cursor
 == 
 
 Unmute

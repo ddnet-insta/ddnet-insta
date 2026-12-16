@@ -1189,9 +1189,6 @@ Multi-View
 Team %d
 == Lag %d
 
-Uploading map data to GPU
-== Laddar upp bana data till grafikkortet
-
 Trying to determine UDP connectivity…
 == Försöker att bestämma UDP anslutning…
 
@@ -1349,9 +1346,6 @@ Loading ghost files
 Menu opened. Press Esc key again to close menu.
 == Meny öppnad. Klicka Esc igen för att stänga menyn.
 
-Save power by lowering refresh rate (higher input latency)
-== Spara batteri genom att sänka uppdateringsfrekvensen (högre inmatnings latens)
-
 Open the settings file
 == Öppna inställningsfil
 
@@ -1495,20 +1489,8 @@ Hook collision line
 Hook collision line opacity
 == Hook kollisions linje opacitet
 
-Colors of the hook collision line, in case of a possible collision with:
-== Färger av hook kollisions linje, ifall det finns en kollision med:
-
 Your movements are not taken into account when calculating the line colors
 == Dina rörelser tas inte med i beräkningen av linjefärgerna
-
-Nothing hookable
-== Inget hookable
-
-Something hookable
-== Något hookable
-
-A Tee
-== En Tee
 
 Normal Color
 == Normal Färg
@@ -1575,9 +1557,6 @@ Open the directory to add custom assets
 
 Tutorial
 == Tutorial
-
-Can't find a Tutorial server
-== Kunde inte hitta en Tutorial server
 
 Loading race demo files
 == Laddar race demo filer
@@ -2161,9 +2140,6 @@ All
 Preview dummy's name plate
 == Förhandsvisning av namnskylt för dummy
 
-AntiPing: prediction margin
-== AntiPing: prediction marginal
-
 [Graphics error]
 Out of VRAM. Try setting 'cl_skins_loaded_max' to a lower value or remove custom assets (skins, entities, etc.), especially those with high resolution.
 == Slut på VRAM. Testa att sätta 'cl_skins_loaded_max' till ett lägre värde eller ta bort egna assets (skins, entities, etc.), speciellt dem med hög upplösning
@@ -2467,6 +2443,12 @@ Dragger Inner Color
 Download
 == Ladda ner
 
+Add clan
+== Lägg till klan
+
+Add friend
+== Lägg till kompis
+
 Team save in progress. You'll be able to load with '/load %s'
 == 
 
@@ -2482,6 +2464,16 @@ Team successfully saved by %s. The database connection failed, using generated s
 Save failed!
 == 
 
+Hold Shift to be more precise.
+== 
+
+Dummy is not connected
+== 
+
+[Important alert message]
+Tap to dismiss…
+== 
+
 [Important alert message]
 Press Esc or Tab to dismiss…
 == 
@@ -2492,19 +2484,61 @@ Server alert
 Moderator alert
 == 
 
+Initializing layers
+== 
+
+Joining Tutorial server
+== 
+
 There's an unsaved change in the touch controls editor, you might want to save it.
 == 
 
 You will be disconnected from the server.
 == 
 
+There are no Tutorial servers available
+== 
+
+Retrying…
+== 
+
+Error joining Tutorial server
+== 
+
+Could not find a Tutorial server. Check your internet connection.
+== 
+
+You're playing on a local server because no online Tutorial server could be found.\n\nYour record will only be saved locally.
+== 
+
+Could not find online Tutorial server.\nStarting and connecting to local server…
+== 
+
+Waiting for local server to stop…
+== 
+
+Waiting for local server to start…
+== 
+
 Start and connect to local server
 == 
 
-Add clan
+Error loading communities
 == 
 
-Add friend
+Click to remove this community from your favorites.
+== 
+
+Click to add this community to your favorites.
+== 
+
+Refresh the demo list
+== 
+
+Open the selected folder
+== 
+
+Play the selected demo
 == 
 
 Are you sure that you want to disconnect and play this demo?
@@ -2519,6 +2553,10 @@ Button browser
 You can select buttons directly in the list below, or long press on a touch button on the screen to select it. You can also move and resize buttons by touch.
 == 
 
+[Direct touch input]
+Relative aim
+== 
+
 Preview visibilities
 == 
 
@@ -2526,6 +2564,10 @@ You can manage your touch controls settings on this page. Only changes that are 
 == 
 
 Open DDNet Wiki
+== 
+
+[Predefined touch button behaviors]
+Joystick Relative Aim
 == 
 
 Buttons with this behavior execute console commands like regular key binds.
@@ -2561,6 +2603,9 @@ Virtual joystick which uses the active action.
 Virtual joystick which only aims without using an action.
 == 
 
+Virtual joystick which only aims and moves the mouse pointer relatively.
+== 
+
 Virtual joystick which always uses fire.
 == 
 
@@ -2591,10 +2636,80 @@ Demo player is currently active.
 The extra menu with the given number is activated.
 == 
 
-Show background quads
+Credits
+== 
+
+Colors of the hook collision line:
+== 
+
+[Hook collision line color]
+When nothing is hookable
+== 
+
+[Hook collision line color]
+When something is hookable
+== 
+
+[Hook collision line color]
+When a Tee is hookable
+== 
+
+[Hook collision line color]
+Hook collision line tip
+== 
+
+Teleport to cursor
+== 
+
+Teleport dummy to cursor
 == 
 
 Scoreboard cursor
+== 
+
+Practice
+== 
+
+Show background quads
+== 
+
+Prediction margin
+== 
+
+Predict events (experimental)
+== 
+
+[AntiPing: predict other players]
+Off
+== 
+
+[AntiPing: predict other players]
+All
+== 
+
+[AntiPing: predict other players]
+Interact
+== 
+
+Always predict frozen players
+== 
+
+Update Rate
+== 
+
+Save power by lowering update rate (higher input latency)
+== 
+
+No country flags match your filter criteria
+== 
+
+Join
+== 
+
+not bound
+== 
+
+Show cursor
 == 
 
 Unmute

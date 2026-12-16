@@ -1,10 +1,10 @@
 #include "test.h"
 
 #include <base/logger.h>
-#include <base/system.h>
 #include <base/types.h>
 
 #include <engine/engine.h>
+#include <engine/http.h>
 #include <engine/kernel.h>
 #include <engine/server/databases/connection.h>
 #include <engine/server/databases/connection_pool.h>
@@ -17,6 +17,7 @@
 #include <generated/protocol.h>
 
 #include <game/server/entities/character.h>
+#include <game/server/entities/laser.h>
 #include <game/server/gamecontext.h>
 #include <game/server/gamecontroller.h>
 #include <game/server/gameworld.h>
@@ -25,6 +26,7 @@
 
 #include <gtest/gtest.h>
 
+#include <limits>
 #include <memory>
 #include <thread>
 
@@ -33,13 +35,14 @@ bool IsInterrupted()
 	return false;
 }
 
-std::vector<std::string> FakeQueue;
+#if defined(CONF_PLATFORM_ANDROID)
 std::vector<std::string> FetchAndroidServerCommandQueue()
 {
-	return FakeQueue;
+	return {};
 }
+#endif
 
-class CTestGameWorld : public ::testing::Test
+class GameWorld : public ::testing::Test // NOLINT(readability-identifier-naming)
 {
 public:
 	IGameServer *m_pGameServer = nullptr;
@@ -47,14 +50,17 @@ public:
 	std::unique_ptr<IKernel> m_pKernel;
 	CTestInfo m_TestInfo;
 	std::unique_ptr<IStorage> m_pStorage;
+	CConfig m_ConfigBackup;
 
-	CGameContext *GameServer()
+	CGameContext *GameServer() // NOLINT(readability-make-member-function-const)
 	{
 		return (CGameContext *)m_pGameServer;
 	}
 
-	CTestGameWorld()
+	GameWorld()
 	{
+		m_ConfigBackup = g_Config;
+
 		CServer *pServer = CreateServer();
 		m_pServer = pServer;
 
@@ -74,6 +80,10 @@ public:
 
 		IConfigManager *pConfigManager = CreateConfigManager();
 		m_pKernel->RegisterInterface(pConfigManager);
+
+		IEngineHttp *pEngineHttp = CreateEngineHttp();
+		m_pKernel->RegisterInterface(pEngineHttp); // IEngineHttp
+		m_pKernel->RegisterInterface(static_cast<IHttp *>(pEngineHttp), false);
 
 		IEngineAntibot *pEngineAntibot = CreateEngineAntibot();
 		m_pKernel->RegisterInterface(pEngineAntibot);
@@ -105,10 +115,7 @@ public:
 		m_pServer->m_pPersistentData = malloc(GameServer()->PersistentDataSize());
 		EXPECT_NE(m_pServer->LoadMap("coverage"), 0);
 
-		if(!pServer->m_Http.Init(std::chrono::seconds{2}))
-		{
-			log_error("server", "Failed to initialize the HTTP client.");
-		}
+		EXPECT_TRUE(pEngineHttp->Init(std::chrono::seconds{2})) << "Failed to initialize the HTTP client";
 
 		pServer->m_NetServer.SetCallbacks(
 			CServer::NewClientCallback,
@@ -125,16 +132,35 @@ public:
 		pServer->InitMaplist();
 	}
 
-	~CTestGameWorld() override
+	~GameWorld() override
 	{
 		m_pServer->m_Econ.Shutdown();
 		m_pServer->m_Fifo.Shutdown();
 		m_pGameServer->OnShutdown(nullptr);
 		m_pServer->DbPool()->OnShutdown();
+
+		g_Config = m_ConfigBackup;
 	}
 };
 
-TEST_F(CTestGameWorld, ClosestCharacter)
+TEST_F(GameWorld, DebugDummiesConnectAndDrop)
+{
+	g_Config.m_DbgDummies = 2;
+	m_pServer->UpdateDebugDummies(false);
+
+	const int FirstDummy = m_pServer->MaxClients() - 1;
+	const int SecondDummy = m_pServer->MaxClients() - 2;
+	EXPECT_TRUE(m_pServer->ClientIngame(FirstDummy));
+	EXPECT_TRUE(m_pServer->ClientIngame(SecondDummy));
+
+	g_Config.m_DbgDummies = 1;
+	m_pServer->UpdateDebugDummies(false);
+
+	EXPECT_TRUE(m_pServer->ClientIngame(FirstDummy));
+	EXPECT_FALSE(m_pServer->ClientIngame(SecondDummy));
+}
+
+TEST_F(GameWorld, ClosestCharacter)
 {
 	CNetObj_PlayerInput Input = {};
 	CCharacter *pChr1 = new(0) CCharacter(&GameServer()->m_World, Input);
@@ -149,7 +175,7 @@ TEST_F(CTestGameWorld, ClosestCharacter)
 	EXPECT_EQ(pClosest, pChr1);
 }
 
-TEST_F(CTestGameWorld, IntersectEntity)
+TEST_F(GameWorld, IntersectEntity)
 {
 	CNetObj_PlayerInput Input = {};
 	CCharacter *pChrLeft = new(0) CCharacter(&GameServer()->m_World, Input);
@@ -250,7 +276,58 @@ TEST_F(CTestGameWorld, IntersectEntity)
 	EXPECT_EQ(pIntersectedChar, pChrRight);
 }
 
-TEST_F(CTestGameWorld, BasicTick)
+static bool FindFreeHorizontalSegment(const CCollision *pCollision, float Length, vec2 &OutFrom)
+{
+	for(int y = 2; y < pCollision->GetHeight() - 2; y++)
+	{
+		for(int x = 2; x < pCollision->GetWidth() - 2; x++)
+		{
+			const vec2 From((x + 0.5f) * 32.0f, (y + 0.5f) * 32.0f);
+			if(pCollision->IntersectLine(From, From + vec2(Length, 0.0f), nullptr, nullptr) != 0)
+				continue;
+			bool Free = true;
+			for(float Offset = 0.0f; Offset <= Length && Free; Offset += 16.0f)
+			{
+				const int Index = pCollision->GetPureMapIndex(From + vec2(Offset, 0.0f));
+				Free = pCollision->GetTileIndex(Index) == 0 && pCollision->GetFrontTileIndex(Index) == 0 &&
+				       pCollision->IsTeleport(Index) == 0 && pCollision->IsTeleportWeapon(Index) == 0;
+			}
+			if(Free)
+			{
+				OutFrom = From;
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+TEST_F(GameWorld, LaserOfPlayerWithoutCharacterHitsOthers)
+{
+	vec2 From;
+	ASSERT_TRUE(FindFreeHorizontalSegment(GameServer()->Collision(), 200.0f, From));
+	g_Config.m_SvHit = 1;
+
+	g_Config.m_DbgDummies = 1;
+	m_pServer->UpdateDebugDummies(false);
+	GameServer()->OnTick();
+	CCharacter *pTarget = GameServer()->GetPlayerChar(m_pServer->MaxClients() - 1);
+	ASSERT_NE(pTarget, nullptr);
+	pTarget->m_Pos = From + vec2(150.0f, 0.0f);
+	pTarget->Freeze(10);
+	ASSERT_NE(pTarget->m_FreezeTime, 0);
+
+	g_Config.m_DbgDummies = 2;
+	m_pServer->UpdateDebugDummies(false);
+	const int OwnerId = m_pServer->MaxClients() - 2;
+	ASSERT_EQ(GameServer()->GetPlayerChar(OwnerId), nullptr);
+
+	new CLaser(&GameServer()->m_World, From, vec2(1.0f, 0.0f), 800.0f, OwnerId, WEAPON_LASER);
+
+	EXPECT_EQ(pTarget->m_FreezeTime, 0); // NOLINT(clang-analyzer-unix.Malloc)
+}
+
+TEST_F(GameWorld, BasicTick)
 {
 	int ClientId = 0;
 	bool Afk = true;
@@ -261,7 +338,7 @@ TEST_F(CTestGameWorld, BasicTick)
 	GameServer()->OnTick();
 }
 
-TEST_F(CTestGameWorld, CharacterEmote)
+TEST_F(GameWorld, CharacterEmote)
 {
 	int ClientId = 0;
 	bool Afk = true;
@@ -304,4 +381,14 @@ TEST_F(CTestGameWorld, CharacterEmote)
 	// /emote angry 3 chat command and frozen
 	pChr->Freeze(10);
 	ASSERT_EQ(pChr->DetermineEyeEmote(), EMOTE_ANGRY);
+}
+
+TEST(Tunings, OutOfRangeBecomesIntMin)
+{
+	const float IntMin = std::numeric_limits<int>::min() / 100.0f;
+	CTuneParam Param;
+	EXPECT_EQ((float)(Param = 555555555555555.0f), IntMin);
+	EXPECT_EQ((float)(Param = -555555555555555.0f), IntMin);
+	EXPECT_EQ((float)(Param = std::numeric_limits<float>::quiet_NaN()), IntMin);
+	EXPECT_EQ((float)(Param = 0.5f), 0.5f);
 }

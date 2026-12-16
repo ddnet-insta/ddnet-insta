@@ -9,14 +9,21 @@
 
 #include <engine/shared/protocol.h>
 
-#include <game/alloc.h> // ddnet-insta
-#include <game/server/save.h> // ddnet-insta
+#include <generated/protocol.h>
 
+#include <game/alloc.h>
+#include <game/server/save.h>
+#include <game/server/teeinfo.h> // ddnet-insta
+
+#include <insta/server/db/accounts_worker/accounts_worker.h> // ddnet-insta
+#include <insta/server/db/accounts_worker/chat_cmds.h> // ddnet-insta
+#include <insta/server/db/accounts_worker/rcon_cmds.h> // ddnet-insta
+#include <insta/server/db/stats.h> // ddnet-insta
+#include <insta/server/display_name.h> // ddnet-insta
 #include <insta/server/enums.h> // ddnet-insta
 #include <insta/server/ip_storage.h> // ddnet-insta
 #include <insta/server/round_stats_player.h> // ddnet-insta
 #include <insta/server/skin_info_manager.h> // ddnet-insta
-#include <insta/server/sql_stats.h> // ddnet-insta
 #include <insta/server/sql_stats_player.h> // ddnet-insta
 #include <insta/server/structs.h> // ddnet-insta
 
@@ -26,6 +33,7 @@
 class CCharacter;
 class CGameContext;
 class IServer;
+struct CVoteOptionServer;
 struct CNetObj_PlayerInput;
 struct CScorePlayerResult;
 
@@ -43,7 +51,9 @@ public:
 	void Reset();
 
 	void TryRespawn();
-	void Respawn(bool WeakHook = false); // with WeakHook == true the character will be spawned after all calls of Tick from other Players
+
+	// mark respawning, with weak hook if WeakHook is true and strong otherwise
+	void Respawn(bool WeakHook = false);
 	CCharacter *ForceSpawn(vec2 Pos); // required for loading savegames
 	void SetTeam(int Team, bool DoChatMsg = true);
 	int GetTeam() const { return m_Team; }
@@ -59,6 +69,9 @@ public:
 	void PostPostTick();
 	void Snap(int SnappingClient);
 	void FakeSnap();
+	void SendConnect(int FakeId, int ClientId);
+	void SendDisconnect(int FakeId);
+	int m_aStrongWeakId[LEGACY_MAX_CLIENTS];
 
 	void OnDirectInput(const CNetObj_PlayerInput *pNewInput);
 	void OnPredictedInput(const CNetObj_PlayerInput *pNewInput);
@@ -109,8 +122,17 @@ public:
 	int m_LastInvited;
 
 	int m_SendVoteIndex;
+	// last option sent, only read while m_SendVoteIndex is greater than zero. Options
+	// appended after the list was fully sent follow it.
+	const CVoteOptionServer *m_pLastSentVoteOption;
 
-	CTeeInfo m_TeeInfos;
+	const CTeeInfo &TeeInfos() const { return m_TeeInfos; }
+	void SetTeeInfos(const CTeeInfo &TeeInfos);
+	// Sets the 0.6 tee infos, deriving the 0.7 skin parts from them unless the client is 0.7
+	void SetTeeInfos(const char *pSkinName, bool UseCustomColor, int ColorBody, int ColorFeet);
+	// The snapped client info is the same for every snapping client, so it is cached
+	// and only rebuilt once the name, clan, country or tee infos have changed
+	void InvalidateClientInfo() { m_ClientInfoValid = false; }
 
 	int m_DieTick;
 	int m_PreviousDieTick;
@@ -130,6 +152,10 @@ public:
 	} m_Latency;
 
 private:
+	CTeeInfo m_TeeInfos;
+	CNetObj_ClientInfo m_ClientInfo = {};
+	bool m_ClientInfoValid = false;
+
 	const uint32_t m_UniqueClientId;
 	CCharacter *m_pCharacter;
 	int m_NumInputs;
@@ -188,7 +214,7 @@ public:
 
 	bool IsPlaying() const;
 	int64_t m_LastKickVote;
-	int64_t m_LastDDRaceTeamChange;
+	std::optional<int64_t> m_LastDDRaceTeamChange;
 	int m_ShowOthers;
 	bool m_ShowAll;
 	bool m_EnableSpectatorCount;
@@ -211,6 +237,10 @@ public:
 		void Reset();
 	} m_CameraInfo;
 
+	// effective radius for network clipping, updated every tick since it depends on the dynamic camera offset
+	vec2 m_NetworkClipRadius;
+	void UpdateNetworkClipRadius();
+
 	int m_ChatScore;
 
 	bool m_Moderating;
@@ -231,6 +261,9 @@ public:
 
 	bool m_EyeEmoteEnabled;
 	int m_TimerType;
+
+	// Tick at which to kick the client if it still hasn't identified as a DDNet-based client
+	int m_DDNetVersionKickTick;
 
 	int GetDefaultEmote() const;
 	void OverrideDefaultEmote(int Emote, int Tick);

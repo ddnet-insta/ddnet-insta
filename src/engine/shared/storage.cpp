@@ -106,10 +106,12 @@ public:
 			"dumps",
 			"demos",
 			"demos/auto",
+			"demos/auto/marked",
 			"demos/auto/race",
 			"demos/auto/server",
 			"demos/replays",
 			"editor",
+			"editor/automap",
 			"ghosts",
 			"teehistorian"};
 
@@ -289,7 +291,7 @@ public:
 		// 2) use compiled-in data-dir if present
 		if(fs_is_dir(DATA_DIR "/mapres"))
 		{
-			str_copy(m_aDatadir, DATA_DIR, sizeof(m_aDatadir));
+			str_copy(m_aDatadir, DATA_DIR);
 			return;
 		}
 #endif
@@ -297,29 +299,35 @@ public:
 		// 3) check for usable path in argv[0]
 		{
 #ifdef CONF_PLATFORM_HAIKU
-			pArgv0 = realpath(pArgv0, NULL);
+			pArgv0 = realpath(pArgv0, nullptr);
+			if(pArgv0 != nullptr)
 #endif
-			unsigned int Pos = ~0U;
-			for(unsigned i = 0; pArgv0[i]; i++)
-				if(pArgv0[i] == '/' || pArgv0[i] == '\\')
-					Pos = i;
-
-			if(Pos < IO_MAX_PATH_LENGTH)
 			{
-				char aBuf[IO_MAX_PATH_LENGTH];
-				char aDir[IO_MAX_PATH_LENGTH];
-				str_copy(aDir, pArgv0, Pos + 1);
-				str_format(aBuf, sizeof(aBuf), "%s/data/mapres", aDir);
-				if(fs_is_dir(aBuf))
+				unsigned int Pos = ~0U;
+				for(unsigned i = 0; pArgv0[i]; i++)
+					if(pArgv0[i] == '/' || pArgv0[i] == '\\')
+						Pos = i;
+
+				if(Pos < IO_MAX_PATH_LENGTH)
 				{
-					str_format(m_aDatadir, sizeof(m_aDatadir), "%s/data", aDir);
-					return;
+					char aBuf[IO_MAX_PATH_LENGTH];
+					char aDir[IO_MAX_PATH_LENGTH];
+					str_copy(aDir, pArgv0, Pos + 1);
+					str_format(aBuf, sizeof(aBuf), "%s/data/mapres", aDir);
+					if(fs_is_dir(aBuf))
+					{
+						str_format(m_aDatadir, sizeof(m_aDatadir), "%s/data", aDir);
+#ifdef CONF_PLATFORM_HAIKU
+						free((void *)pArgv0);
+#endif
+						return;
+					}
 				}
 			}
-		}
 #ifdef CONF_PLATFORM_HAIKU
-		free((void *)pArgv0);
+			free((void *)pArgv0);
 #endif
+		}
 
 #if defined(CONF_FAMILY_UNIX)
 		// 4) check for all default locations
@@ -362,13 +370,13 @@ public:
 	void FindBinaryDirectory(const char *pArgv0)
 	{
 #if defined(BINARY_DIR)
-		str_copy(m_aBinarydir, BINARY_DIR, sizeof(m_aBinarydir));
+		str_copy(m_aBinarydir, BINARY_DIR);
 		return;
 #endif
 
 		if(fs_executable_path(m_aBinarydir, sizeof(m_aBinarydir)) == 0)
 		{
-			fs_parent_dir(m_aBinarydir);
+			dbg_assert(fs_parent_dir(m_aBinarydir) == 0, "Could not determine parent of executable: '%s'", m_aBinarydir);
 			return;
 		}
 
@@ -895,7 +903,9 @@ public:
 			}
 		}
 		else
+		{
 			str_copy(pBuffer, aBinaryPath, BufferSize);
+		}
 		return pBuffer;
 	}
 
@@ -910,28 +920,6 @@ public:
 		return pStorage;
 	}
 };
-
-void IStorage::StripPathAndExtension(const char *pFilename, char *pBuffer, int BufferSize)
-{
-	const char *pFilenameEnd = pFilename + str_length(pFilename);
-	const char *pExtractedName = pFilename;
-	const char *pEnd = pFilenameEnd;
-	for(const char *pIter = pFilename; *pIter; pIter++)
-	{
-		if(*pIter == '/' || *pIter == '\\')
-		{
-			pExtractedName = pIter + 1;
-			pEnd = pFilenameEnd;
-		}
-		else if(*pIter == '.')
-		{
-			pEnd = pIter;
-		}
-	}
-
-	int Length = minimum(BufferSize, (int)(pEnd - pExtractedName + 1));
-	str_copy(pBuffer, pExtractedName, Length);
-}
 
 const char *IStorage::FormatTmpPath(char *aBuf, unsigned BufSize, const char *pPath)
 {

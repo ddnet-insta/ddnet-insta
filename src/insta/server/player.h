@@ -8,11 +8,11 @@
 
 #include <base/vmath.h>
 
+#include <insta/server/db/stats.h>
 #include <insta/server/enums.h>
 #include <insta/server/ip_storage.h>
 #include <insta/server/round_stats_player.h>
 #include <insta/server/skin_info_manager.h>
-#include <insta/server/sql_stats.h>
 #include <insta/server/sql_stats_player.h>
 #include <insta/server/structs.h>
 
@@ -27,14 +27,27 @@ class CPlayer
 
 public:
 	void InstagibTick();
-	void RainbowTick();
 	void InitIpStorage();
+
+	void RainbowTick();
+	void Rainbow(bool Activate);
+	bool HasRainbow() const { return m_Rainbow; }
+
+private:
+	// players skin changes colors
+	//
+	// it is a player variable but rainbow
+	// will be removed on death
+	bool m_Rainbow = false;
 
 	int m_RainbowColor = 0;
 
+public:
 	std::optional<CIpStorage> m_IpStorage;
 
 	void ProcessStatsResult(CInstaSqlResult &Result);
+	void ProcessLoadStatsResult(CLoadStatsSqlResult &Result);
+	void ProcessAccountResult(CAccountPlayerResult &Result);
 
 	int m_SentWarmupAlerts = 0;
 	void WarmupAlert();
@@ -120,6 +133,10 @@ public:
 	bool m_IsDead = false;
 	bool m_GotRespawnInfo = false;
 
+	// team the player was on when CDeadSpecController::KillPlayer() killed them
+	// used to respawn them back on their team on round end (e.g. ltsblock)
+	int m_TeamBeforeDeath = TEAM_GAME;
+
 	std::vector<int> m_vVictimIds;
 
 	// kills made in zCatch that give reward points
@@ -195,7 +212,12 @@ public:
 	// amount of seconds to freeze on next spawn
 	// used for sv_punish_freeze_disconnect
 	// useful for fng and modes with anticamper
-	int m_FreezeOnSpawn = 0;
+	std::optional<CFreezeOnSpawn> m_FreezeOnSpawn = std::nullopt;
+
+	// Freezes this player on the next spawn once.
+	// The passed message will be shown in public chat once the player spawns.
+	// If there is already a longer freeze pending it will not be overwritten.
+	[[gnu::format(printf, 3, 4)]] void FreezeOnSpawn(int Seconds, const char *pPublicChatMsg = nullptr, ...);
 
 	// fng and block
 	// track the enemy that last interacted with this tee
@@ -269,6 +291,10 @@ public:
 	// see m_Stats and m_SavedStats for stats that get saved
 	CRoundStatsPlayer m_RoundStats;
 
+	// you should probably check m_Account.IsLoggedIn()
+	// before accessing values
+	CAccount m_Account;
+
 	// currently active unterminated killing spree
 	int Spree() const { return m_Spree; }
 
@@ -286,8 +312,34 @@ public:
 	// resets round stats and sql stats
 	void ResetStats();
 
+	// This result is for user requests such as showing stats
+	// with chat commands like /statsall if a previous query is still
+	// running any new chat command will be ignored silently
 	std::shared_ptr<CInstaSqlResult> m_StatsQueryResult;
+
+	// This result is only used for loading *this* players stats based on the current name.
+	// This is triggered on join and rename. And should never fail because these stats
+	// power essential core logic.
+	//
+	// It will override the old request if it is still pending when a new name change happens.
+	// This way we never get ratelimited and always a stats result for the most recent name.
+	std::shared_ptr<CLoadStatsSqlResult> m_LoadStatsQueryResult;
+
 	std::shared_ptr<CInstaSqlResult> m_FastcapQueryResult;
+	std::shared_ptr<CAccountPlayerResult> m_AccountQueryResult;
+	std::shared_ptr<CAccountManagementResult> m_AccountLogoutQueryResult;
+	std::shared_ptr<CCheckNameClaimResult> m_CheckClaimNameQueryResult;
+
+	CDisplayName m_DisplayName;
+
+	// If sv_ignore_kills_before_race_start is set to 1
+	// only kills during or after the ddrace race do count.
+	// This counter tracks how many kills were made that did
+	// not cause any stats to be tracked or points to be gained.
+	// To warn the players that their current gameplay is not being
+	// rewarded and that they should probably move to the start line
+	// https://github.com/ddnet-insta/ddnet-insta/issues/656
+	int m_NumIgnoredKillsBeforeRaceStart = 0;
 
 	/*
 		m_HasGhostCharInGame
@@ -356,7 +408,20 @@ public:
 	// similar to ddnets m_JoinTick
 	// but uses time instead of tick
 	// so it also works when the world is paused
+	//
+	// gets reset on reload and map changes
+	// if you need original very first join time see m_FirstJoinTime
 	int64_t m_JoinTime = 0;
+
+	// similar to ddnets m_JoinTick
+	// but uses time instead of tick
+	// so it also works when the world is paused
+	//
+	// it also gets persisted across map changes
+	// and reloads
+	//
+	// if you need the last creation of the player see m_JoinTime
+	int64_t m_FirstJoinTime = 0;
 
 	// used for balancing
 	// to figure out which players score the least
@@ -366,6 +431,9 @@ public:
 	int m_ToBombTick = 0;
 
 	CSkinInfoManager m_SkinInfoManager;
+
+	int m_DeathsPerSeconds = 0;
+	CSaveTee *m_pTrainSave;
 
 	//hide and seek
 	int m_HideTime = 0;

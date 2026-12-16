@@ -1,4 +1,9 @@
-#include <base/system.h>
+#include <base/dbg.h>
+#include <base/mem.h>
+#include <base/net.h>
+#include <base/secure.h>
+#include <base/str.h>
+#include <base/time.h>
 
 #include <engine/client.h>
 #include <engine/discord.h>
@@ -10,7 +15,7 @@ typedef enum EDiscordResult(DISCORD_API *FDiscordCreate)(DiscordVersion, struct 
 
 #if defined(CONF_DISCORD_DYNAMIC)
 #include <dlfcn.h>
-FDiscordCreate GetDiscordCreate()
+static FDiscordCreate GetDiscordCreate()
 {
 	void *pSdk = dlopen("discord_game_sdk.so", RTLD_NOW);
 	if(!pSdk)
@@ -20,7 +25,7 @@ FDiscordCreate GetDiscordCreate()
 	return (FDiscordCreate)dlsym(pSdk, "DiscordCreate");
 }
 #else
-FDiscordCreate GetDiscordCreate()
+static FDiscordCreate GetDiscordCreate()
 {
 	return DiscordCreate;
 }
@@ -39,11 +44,11 @@ class CDiscord : public IDiscord
 public:
 	bool Init(FDiscordCreate pfnDiscordCreate)
 	{
-		m_pCore = 0;
+		m_pCore = nullptr;
 		mem_zero(&m_ActivityEvents, sizeof(m_ActivityEvents));
 
 		m_ActivityEvents.on_activity_join = &CDiscord::OnActivityJoin;
-		m_pActivityManager = 0;
+		m_pActivityManager = nullptr;
 
 		DiscordCreateParams Params;
 		DiscordCreateParamsSetDefault(&Params);
@@ -79,7 +84,7 @@ public:
 			m_UpdateActivity = false;
 			m_LastActivityUpdate = time_get();
 
-			m_pActivityManager->update_activity(m_pActivityManager, &m_Activity, 0, 0);
+			m_pActivityManager->update_activity(m_pActivityManager, &m_Activity, nullptr, nullptr);
 		}
 
 		m_pCore->run_callbacks(m_pCore);
@@ -89,27 +94,27 @@ public:
 	{
 		mem_zero(&m_Activity, sizeof(DiscordActivity));
 
-		str_copy(m_Activity.assets.large_image, "ddnet_logo", sizeof(m_Activity.assets.large_image));
-		str_copy(m_Activity.assets.large_text, "DDNet logo", sizeof(m_Activity.assets.large_text));
+		str_copy(m_Activity.assets.large_image, "ddnet_logo");
+		str_copy(m_Activity.assets.large_text, "DDNet logo");
 		m_Activity.timestamps.start = time_timestamp();
-		str_copy(m_Activity.details, "Offline", sizeof(m_Activity.details));
+		str_copy(m_Activity.details, "Offline");
 		m_Activity.instance = false;
 
 		m_UpdateActivity = true;
 	}
 
-	void SetGameInfo(const CServerInfo &ServerInfo, const char *pMapName, bool Registered) override
+	void SetGameInfo(const CServerInfo &ServerInfo, bool Registered) override
 	{
 		mem_zero(&m_Activity, sizeof(DiscordActivity));
 
-		str_copy(m_Activity.assets.large_image, "ddnet_logo", sizeof(m_Activity.assets.large_image));
-		str_copy(m_Activity.assets.large_text, "DDNet logo", sizeof(m_Activity.assets.large_text));
+		str_copy(m_Activity.assets.large_image, "ddnet_logo");
+		str_copy(m_Activity.assets.large_text, "DDNet logo");
 		m_Activity.timestamps.start = time_timestamp();
-		str_copy(m_Activity.name, "Online", sizeof(m_Activity.name));
+		str_copy(m_Activity.name, "Online");
 		m_Activity.instance = true;
 
-		str_copy(m_Activity.details, ServerInfo.m_aName, sizeof(m_Activity.details));
-		str_copy(m_Activity.state, pMapName, sizeof(m_Activity.state));
+		str_copy(m_Activity.details, ServerInfo.m_aName);
+		str_copy(m_Activity.state, ServerInfo.m_aMap);
 		m_Activity.party.size.current_size = ServerInfo.m_NumClients;
 		m_Activity.party.size.max_size = ServerInfo.m_MaxClients;
 		// private makes it so the game isn't public to join, but there's 'Ask to Join' button instead
@@ -120,22 +125,22 @@ public:
 			// private parties have random id to not leak the server ip
 			char aPartyId[sizeof(m_Activity.party.id)];
 			secure_random_password(aPartyId, sizeof(aPartyId), 64);
-			str_copy(m_Activity.party.id, aPartyId, sizeof(m_Activity.party.id));
+			str_copy(m_Activity.party.id, aPartyId);
 		}
 		UpdateServerIp(ServerInfo);
 
 		m_UpdateActivity = true;
 	}
 
-	void UpdateServerInfo(const CServerInfo &ServerInfo, const char *pMapName) override
+	void UpdateServerInfo(const CServerInfo &ServerInfo) override
 	{
 		if(!m_Activity.instance)
 			return;
 
 		UpdateServerIp(ServerInfo);
 
-		str_copy(m_Activity.details, ServerInfo.m_aName, sizeof(m_Activity.details));
-		str_copy(m_Activity.state, pMapName, sizeof(m_Activity.state));
+		str_copy(m_Activity.details, ServerInfo.m_aName);
+		str_copy(m_Activity.state, ServerInfo.m_aMap);
 		m_Activity.party.size.max_size = ServerInfo.m_MaxClients;
 		m_UpdateActivity = true;
 	}
@@ -160,13 +165,13 @@ public:
 		// secret is only shared when player is joining the game, or when they are invited for private games
 		if(str_length(ServerInfo.m_aAddress) < (int)sizeof(m_Activity.secrets.join))
 		{
-			str_copy(m_Activity.secrets.join, ServerInfo.m_aAddress, sizeof(m_Activity.secrets.join));
+			str_copy(m_Activity.secrets.join, ServerInfo.m_aAddress);
 		}
 		else
 		{
 			char aAddr[NETADDR_MAXSTRSIZE];
 			net_addr_str(&ServerInfo.m_aAddresses[0], aAddr, sizeof(aAddr), true);
-			str_copy(m_Activity.secrets.join, aAddr, sizeof(m_Activity.secrets.join));
+			str_copy(m_Activity.secrets.join, aAddr);
 		}
 
 		if(m_Activity.party.privacy == DiscordActivityPartyPrivacy_Public)
@@ -175,15 +180,15 @@ public:
 			char aPartyId[SHA256_MAXSTRSIZE];
 			SHA256_DIGEST PartyIdSha256 = sha256(m_Activity.secrets.join, str_length(m_Activity.secrets.join));
 			sha256_str(PartyIdSha256, aPartyId, sizeof(aPartyId));
-			str_copy(m_Activity.party.id, aPartyId, sizeof(m_Activity.party.id));
+			str_copy(m_Activity.party.id, aPartyId);
 		}
 	}
 
 	static void DISCORD_CALLBACK OnActivityJoin(void *pEventData, const char *pSecret)
 	{
 		CDiscord *pSelf = static_cast<CDiscord *>(pEventData);
-		IClient *m_pClient = pSelf->Kernel()->RequestInterface<IClient>();
-		m_pClient->Connect(pSecret);
+		IClient *pClient = pSelf->Kernel()->RequestInterface<IClient>();
+		pClient->Connect(pSecret);
 	}
 };
 
@@ -192,13 +197,13 @@ static IDiscord *CreateDiscordImpl()
 	FDiscordCreate pfnDiscordCreate = GetDiscordCreate();
 	if(!pfnDiscordCreate)
 	{
-		return 0;
+		return nullptr;
 	}
 	CDiscord *pDiscord = new CDiscord();
 	if(pDiscord->Init(pfnDiscordCreate))
 	{
 		delete pDiscord;
-		return 0;
+		return nullptr;
 	}
 	return pDiscord;
 }
@@ -213,8 +218,8 @@ class CDiscordStub : public IDiscord
 {
 	void Update() override {}
 	void ClearGameInfo() override {}
-	void SetGameInfo(const CServerInfo &ServerInfo, const char *pMapName, bool Registered) override {}
-	void UpdateServerInfo(const CServerInfo &ServerInfo, const char *pMapName) override {}
+	void SetGameInfo(const CServerInfo &ServerInfo, bool Registered) override {}
+	void UpdateServerInfo(const CServerInfo &ServerInfo) override {}
 	void UpdatePlayerCount(int Count) override {}
 };
 

@@ -1,7 +1,5 @@
 #include "base_foot.h"
 
-#include <base/system.h>
-
 #include <engine/server.h>
 #include <engine/shared/config.h>
 #include <engine/shared/protocol.h>
@@ -73,11 +71,9 @@ void CGameControllerBaseFoot::Tick()
 			pChr->SetArmor(1);
 	}
 
-	CFootProjectile *pProjNext = nullptr;
-	for(CFootProjectile *pProj = (CFootProjectile *)GameServer()->m_World.FindFirst(CGameWorld::ENTTYPE_PROJECTILE); pProj; pProj = pProjNext)
+	CGameWorld::CEntityIterator Iterator(&GameServer()->m_World, CGameWorld::ENTTYPE_PROJECTILE);
+	while(CFootProjectile *pProj = static_cast<CFootProjectile *>(Iterator.Next()))
 	{
-		pProjNext = (CFootProjectile *)pProj->TypeNext();
-
 		CPlayer *pPlayer = GetPlayerOrNullptr(pProj->GetOwnerId());
 		if(!pPlayer)
 			return;
@@ -336,7 +332,7 @@ void CGameControllerBaseFoot::FireGrenade(CCharacter *Character, vec2 Direction,
 		return;
 	}
 
-	CFootProjectile *pProj = new CFootProjectile(
+	new CFootProjectile(
 		&GameServer()->m_World,
 		WEAPON_GRENADE,
 		pPlayer->GetCid(),
@@ -348,11 +344,7 @@ void CGameControllerBaseFoot::FireGrenade(CCharacter *Character, vec2 Direction,
 		SOUND_GRENADE_EXPLODE,
 		MouseTarget);
 
-	// pack the Projectile and send it to the client Directly
-	CNetObj_Projectile p;
-	pProj->FillInfo(&p);
-
-	GameServer()->CreateSound(Character->GetPos(), SOUND_GRENADE_FIRE, Character->TeamMask());
+	GameServer()->CreateSound(Character->GetPos(), SOUND_GRENADE_FIRE, Character->TeamMask()); // NOLINT(clang-analyzer-unix.Malloc)
 	Character->LoseBall();
 }
 

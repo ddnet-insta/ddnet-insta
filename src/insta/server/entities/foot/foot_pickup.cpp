@@ -7,6 +7,7 @@
 #include <game/mapitems.h>
 #include <game/server/entities/character.h>
 #include <game/server/entities/pickup.h>
+#include <game/server/entity.h>
 #include <game/server/gamecontext.h>
 #include <game/server/gamecontroller.h>
 #include <game/server/player.h>
@@ -14,7 +15,7 @@
 #include <insta/server/gamemodes/ball/base_foot.h>
 
 CFootPickup::CFootPickup(CGameWorld *pGameWorld, int Layer, int Number) :
-	CEntity(pGameWorld, CGameWorld::ENTTYPE_PICKUP, vec2(0.0f, 0.0f), PICKUP_PHYS_SIZE)
+	CEntity(pGameWorld, CGameWorld::ENTTYPE_PICKUP, true, vec2(0.0f, 0.0f), PICKUP_PHYS_SIZE)
 {
 	m_Type = POWERUP_WEAPON;
 	m_Subtype = WEAPON_GRENADE;
@@ -39,7 +40,8 @@ void CFootPickup::Tick()
 	CGameControllerBaseFoot *pController = dynamic_cast<CGameControllerBaseFoot *>(GameServer()->m_pController);
 	dbg_assert(pController != nullptr, "foot pickup can only be used by foot controllers");
 
-	for(CEntity *pEnt = GameWorld()->FindFirst(CGameWorld::ENTTYPE_CHARACTER); pEnt; pEnt = pEnt->TypeNext())
+	CGameWorld::CEntityIterator Iterator(&GameServer()->m_World, CGameWorld::ENTTYPE_CHARACTER);
+	while(CEntity *pEnt = Iterator.Next())
 	{
 		CCharacter *pChr = dynamic_cast<CCharacter *>(pEnt);
 		if(!pChr)
@@ -85,6 +87,8 @@ void CFootPickup::Snap(int SnappingClient)
 {
 	if(NetworkClipped(SnappingClient))
 		return;
+	if(!GetId().has_value())
+		return;
 
 	CCharacter *pChar = GameServer()->GetPlayerChar(SnappingClient);
 	if(!pChar)
@@ -110,7 +114,7 @@ void CFootPickup::Snap(int SnappingClient)
 			return;
 	}
 
-	GameServer()->SnapPickup(CSnapContext(SnappingClientVersion, Sixup, SnappingClient), GetId(), m_Pos, m_Type, m_Subtype, m_Number, PICKUPFLAG_NO_PREDICT);
+	GameServer()->SnapPickup(CSnapContext(SnappingClientVersion, Sixup, SnappingClient), GetId().value(), m_Pos, m_Type, m_Subtype, m_Number, PICKUPFLAG_NO_PREDICT);
 }
 
 void CFootPickup::Move()

@@ -63,8 +63,8 @@ void CFootProjectile::DestroyBall(const vec2 &Pos, int Team = -1, CClientMask Te
 
 CCharacter *CFootProjectile::GetPlayerPickup(const vec2 &PrevPos, const vec2 &CurPos, CCharacter *pOwnerChar)
 {
-	CCharacter *pChr = static_cast<CCharacter *>(GameWorld()->FindFirst(CGameWorld::ENTTYPE_CHARACTER));
-	for(; pChr; pChr = static_cast<CCharacter *>(pChr->TypeNext()))
+	CGameWorld::CEntityIterator Iterator(&GameServer()->m_World, CGameWorld::ENTTYPE_CHARACTER);
+	while(CCharacter *pChr = static_cast<CCharacter *>(Iterator.Next()))
 	{
 		if(m_FootPickupDistance != 0 && pOwnerChar && pChr == pOwnerChar)
 			continue;
@@ -227,6 +227,8 @@ void CFootProjectile::Snap(int SnappingClient)
 	const float Ct = (Server()->Tick() - m_StartTick) / static_cast<float>(Server()->TickSpeed());
 	if(NetworkClipped(SnappingClient, GetPos(Ct)))
 		return;
+	if(!GetId().has_value())
+		return;
 
 	const int SnappingClientVersion = GameServer()->GetClientVersion(SnappingClient);
 	if(SnappingClientVersion < VERSION_DDNET_ENTITY_NETOBJS)
@@ -242,7 +244,5 @@ void CFootProjectile::Snap(int SnappingClient)
 	if(SnappingClient != SERVER_DEMO_CLIENT && m_Owner != -1 && !TeamMask.test(SnappingClient))
 		return;
 
-	CNetObj_Projectile *pProj = static_cast<CNetObj_Projectile *>(Server()->SnapNewItem(NETOBJTYPE_PROJECTILE, GetId(), sizeof(CNetObj_Projectile)));
-	if(pProj)
-		FillInfo(pProj);
+	Server()->SnapNewItem(GetId().value(), NetInfoVanilla());
 }

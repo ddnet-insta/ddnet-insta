@@ -16,11 +16,12 @@ CGameControllerCTF::CGameControllerCTF(class CGameContext *pGameServer) :
 	m_pGameType = "CTF*";
 	m_GameFlags = GAMEFLAG_TEAMS | GAMEFLAG_FLAGS;
 	m_DefaultWeapon = WEAPON_GUN;
+	m_IsVanillaGameType = true;
 
 	m_pStatsTable = "ctf";
 	m_pExtraColumns = new CCtfColumns();
-	m_pSqlStats->SetExtraColumns(m_pExtraColumns);
-	m_pSqlStats->CreateTable(m_pStatsTable);
+	Db()->Stats()->SetExtraColumns(m_pExtraColumns);
+	Db()->Stats()->CreateTable(m_pStatsTable);
 }
 
 CGameControllerCTF::~CGameControllerCTF() = default;

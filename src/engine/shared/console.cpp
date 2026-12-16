@@ -7,9 +7,13 @@
 #include "linereader.h"
 
 #include <base/color.h>
+#include <base/dbg.h>
+#include <base/io.h>
 #include <base/log.h>
+#include <base/log_color.h>
 #include <base/math.h>
-#include <base/system.h>
+#include <base/mem.h>
+#include <base/str.h>
 
 #include <engine/client/checksum.h>
 #include <engine/console.h>
@@ -32,7 +36,8 @@ CConsole::CResult::CResult(int ClientId) :
 }
 
 CConsole::CResult::CResult(const CResult &Other) :
-	IResult(Other)
+	IResult(Other),
+	m_vVictims(Other.m_vVictims)
 {
 	mem_copy(m_aStringStorage, Other.m_aStringStorage, sizeof(m_aStringStorage));
 	m_pArgsStart = m_aStringStorage + (Other.m_pArgsStart - Other.m_aStringStorage);
@@ -83,6 +88,17 @@ ColorHSLA CConsole::CResult::GetColor(unsigned Index, float DarkestLighting) con
 	if(Index >= m_NumArgs)
 		return ColorHSLA(0, 0, 0);
 	return ColorParse(m_apArgs[Index], DarkestLighting).value_or(ColorHSLA(0, 0, 0));
+}
+
+bool CConsole::CCommand::TakesClientId() const
+{
+	const char *pFormat = m_pParams;
+	for(char Param = *pFormat; Param != '\0'; Param = NextParam(pFormat))
+	{
+		if(Param == 'v')
+			return true;
+	}
+	return false;
 }
 
 void CConsole::CCommand::SetAccessLevel(EAccessLevel AccessLevel)
@@ -185,7 +201,7 @@ int CConsole::ParseArgs(CResult *pResult, const char *pFormat)
 	char *pStr = pResult->m_pArgsStart;
 	bool Optional = false;
 
-	pResult->ResetVictim();
+	pResult->m_vVictims.clear();
 
 	for(char Command = *pFormat; Command != '\0'; Command = NextParam(pFormat))
 	{
@@ -208,7 +224,8 @@ int CConsole::ParseArgs(CResult *pResult, const char *pFormat)
 			{
 				if(Command == 'v')
 				{
-					pResult->SetVictim(CResult::VICTIM_ME);
+					// If the victim argument is optional we default to "me"
+					pResult->AddVictim("me");
 					break;
 				}
 				Command = NextParam(pFormat);
@@ -260,42 +277,47 @@ int CConsole::ParseArgs(CResult *pResult, const char *pFormat)
 				pStr[0] = '\0';
 				pStr++;
 			}
-
-			// validate arguments
-			if(Command == 'v')
-			{
-				pResult->SetVictim(pResult->GetString(pResult->NumArguments() - 1));
-			}
-			else if(Command == 'i')
-			{
-				int Value;
-				if(!str_toint(pResult->GetString(pResult->NumArguments() - 1), &Value) ||
-					Value == std::numeric_limits<int>::max() ||
-					Value == std::numeric_limits<int>::min())
-				{
-					return PARSEARGS_INVALID_INTEGER;
-				}
-			}
-			else if(Command == 'c')
-			{
-				auto Color = ColorParse(pResult->GetString(pResult->NumArguments() - 1), 0.0f);
-				if(!Color.has_value())
-				{
-					return PARSEARGS_INVALID_COLOR;
-				}
-			}
-			else if(Command == 'f')
-			{
-				float Value;
-				if(!str_tofloat(pResult->GetString(pResult->NumArguments() - 1), &Value) ||
-					Value == std::numeric_limits<float>::max() ||
-					Value == std::numeric_limits<float>::min())
-				{
-					return PARSEARGS_INVALID_FLOAT;
-				}
-			}
-			// 's' and unknown commands are handled as strings
 		}
+
+		// validate arguments
+		if(Command == 'v')
+		{
+			const char *pVictim = pResult->GetString(pResult->NumArguments() - 1);
+			if(pVictim[0] == '\0')
+			{
+				return PARSEARGS_MISSING_VALUE;
+			}
+			pResult->AddVictim(pVictim);
+		}
+		else if(Command == 'i')
+		{
+			int Value;
+			if(!str_toint(pResult->GetString(pResult->NumArguments() - 1), &Value) ||
+				Value == std::numeric_limits<int>::max() ||
+				Value == std::numeric_limits<int>::min())
+			{
+				return PARSEARGS_INVALID_INTEGER;
+			}
+		}
+		else if(Command == 'c')
+		{
+			auto Color = ColorParse(pResult->GetString(pResult->NumArguments() - 1), 0.0f);
+			if(!Color.has_value())
+			{
+				return PARSEARGS_INVALID_COLOR;
+			}
+		}
+		else if(Command == 'f')
+		{
+			float Value;
+			if(!str_tofloat(pResult->GetString(pResult->NumArguments() - 1), &Value) ||
+				Value == std::numeric_limits<float>::max() ||
+				Value == std::numeric_limits<float>::min())
+			{
+				return PARSEARGS_INVALID_FLOAT;
+			}
+		}
+		// 's' and unknown commands are handled as strings
 	}
 
 	return PARSEARGS_OK;
@@ -338,25 +360,13 @@ LEVEL IConsole::ToLogLevel(int Level)
 	case IConsole::OUTPUT_LEVEL_DEBUG:
 		return LEVEL_TRACE;
 	}
-	dbg_assert(0, "invalid log level");
-	return LEVEL_INFO;
+	dbg_assert_failed("Invalid log level: %d", Level);
 }
 
 int IConsole::ToLogLevelFilter(int Level)
 {
-	if(!(-3 <= Level && Level <= 2))
-	{
-		dbg_assert(0, "invalid log level filter");
-	}
+	dbg_assert(-3 <= Level && Level <= 2, "Invalid log level filter: %d", Level);
 	return Level + 2;
-}
-
-static LOG_COLOR ColorToLogColor(ColorRGBA Color)
-{
-	return LOG_COLOR{
-		(uint8_t)(Color.r * 255.0),
-		(uint8_t)(Color.g * 255.0),
-		(uint8_t)(Color.b * 255.0)};
 }
 
 void CConsole::Print(int Level, const char *pFrom, const char *pStr, ColorRGBA PrintColor) const
@@ -365,12 +375,18 @@ void CConsole::Print(int Level, const char *pFrom, const char *pStr, ColorRGBA P
 	// if console colors are not enabled or if the color is pure white, use default terminal color
 	if(g_Config.m_ConsoleEnableColors && PrintColor != CONSOLE_DEFAULT_COLOR)
 	{
-		log_log_color(LogLevel, ColorToLogColor(PrintColor), pFrom, "%s", pStr);
+		log_log_color(LogLevel, color_cast<LOG_COLOR>(PrintColor), pFrom, "%s", pStr);
 	}
 	else
 	{
 		log_log(LogLevel, pFrom, "%s", pStr);
 	}
+}
+
+void CConsole::SetGetVictimsCommandCallback(FGetVictimsCommandCallback pfnCallback, void *pUser)
+{
+	m_pfnGetVictimsCommandCallback = pfnCallback;
+	m_pGetVictimsCommandUserData = pUser;
 }
 
 void CConsole::SetTeeHistorianCommandCallback(FTeeHistorianCommandCallback pfnCallback, void *pUser)
@@ -396,7 +412,7 @@ void CConsole::InitChecksum(CChecksumData *pData) const
 	pData->m_NumCommands = 0;
 	for(CCommand *pCommand = m_pFirstCommand; pCommand; pCommand = pCommand->Next())
 	{
-		if(pData->m_NumCommands < (int)(std::size(pData->m_aCommandsChecksum)))
+		if(pData->m_NumCommands < (int)std::size(pData->m_aCommandsChecksum))
 		{
 			FCommandCallback pfnCallback = pCommand->m_pfnCallback;
 			void *pUserData = pCommand->m_pUserData;
@@ -409,6 +425,56 @@ void CConsole::InitChecksum(CChecksumData *pData) const
 	}
 }
 
+class CParsedCommand
+{
+public:
+	CParsedCommand(const char *pStr, bool InterpretSemicolons);
+
+	const char *m_pStart;
+	const char *m_pEnd;
+	const char *m_pNextPart = nullptr;
+
+	size_t Length() const { return m_pEnd - m_pStart + 1; }
+};
+
+CParsedCommand::CParsedCommand(const char *pStr, bool InterpretSemicolons) :
+	m_pStart(pStr), m_pEnd(pStr)
+{
+	bool InString = false;
+	bool IsEscaping = false;
+
+	while(*m_pEnd)
+	{
+		if(IsEscaping)
+		{
+			IsEscaping = false;
+		}
+		else if(*m_pEnd == '"')
+		{
+			InString = !InString;
+		}
+		else if(InString && *m_pEnd == '\\') // escape sequences
+		{
+			IsEscaping = true;
+		}
+
+		if(!InString && InterpretSemicolons)
+		{
+			if(*m_pEnd == ';') // command separator
+			{
+				m_pNextPart = m_pEnd + 1;
+				break;
+			}
+			else if(*m_pEnd == '#') // comment, no need to do anything more
+			{
+				break;
+			}
+		}
+
+		m_pEnd++;
+	}
+}
+
 bool CConsole::LineIsValid(const char *pStr)
 {
 	if(!pStr || *pStr == 0)
@@ -417,47 +483,22 @@ bool CConsole::LineIsValid(const char *pStr)
 	do
 	{
 		CResult Result(IConsole::CLIENT_ID_UNSPECIFIED);
-		const char *pEnd = pStr;
-		const char *pNextPart = nullptr;
-		int InString = 0;
+		CParsedCommand ParsedCommand(pStr, true);
 
-		while(*pEnd)
-		{
-			if(*pEnd == '"')
-				InString ^= 1;
-			else if(*pEnd == '\\') // escape sequences
-			{
-				if(pEnd[1] == '"')
-					pEnd++;
-			}
-			else if(!InString)
-			{
-				if(*pEnd == ';') // command separator
-				{
-					pNextPart = pEnd + 1;
-					break;
-				}
-				else if(*pEnd == '#') // comment, no need to do anything more
-					break;
-			}
-
-			pEnd++;
-		}
-
-		if(ParseStart(&Result, pStr, (pEnd - pStr) + 1) != 0)
+		if(ParseStart(&Result, ParsedCommand.m_pStart, ParsedCommand.Length()) != 0)
 			return false;
 
 		CCommand *pCommand = FindCommand(Result.m_pCommand, m_FlagMask);
 		if(!pCommand || ParseArgs(&Result, pCommand->m_pParams))
 			return false;
 
-		pStr = pNextPart;
+		pStr = ParsedCommand.m_pNextPart;
 	} while(pStr && *pStr);
 
 	return true;
 }
 
-void CConsole::ExecuteLineStroked(int Stroke, const char *pStr, int ClientId, bool InterpretSemicolons)
+void CConsole::ExecuteLineStroked(bool Stroke, const char *pStr, int ClientId, bool InterpretSemicolons)
 {
 	const char *pWithoutPrefix = str_startswith(pStr, "mc;");
 	if(pWithoutPrefix)
@@ -468,41 +509,16 @@ void CConsole::ExecuteLineStroked(int Stroke, const char *pStr, int ClientId, bo
 	while(pStr && *pStr)
 	{
 		CResult Result(ClientId);
-		const char *pEnd = pStr;
-		const char *pNextPart = nullptr;
-		int InString = 0;
+		CParsedCommand ParsedCommand(pStr, InterpretSemicolons);
 
-		while(*pEnd)
-		{
-			if(*pEnd == '"')
-				InString ^= 1;
-			else if(*pEnd == '\\') // escape sequences
-			{
-				if(pEnd[1] == '"')
-					pEnd++;
-			}
-			else if(!InString && InterpretSemicolons)
-			{
-				if(*pEnd == ';') // command separator
-				{
-					pNextPart = pEnd + 1;
-					break;
-				}
-				else if(*pEnd == '#') // comment, no need to do anything more
-					break;
-			}
-
-			pEnd++;
-		}
-
-		if(ParseStart(&Result, pStr, (pEnd - pStr) + 1) != 0)
+		if(ParseStart(&Result, ParsedCommand.m_pStart, ParsedCommand.Length()) != 0)
 			return;
 
 		if(!*Result.m_pCommand)
 		{
-			if(pNextPart)
+			if(ParsedCommand.m_pNextPart)
 			{
-				pStr = pNextPart;
+				pStr = ParsedCommand.m_pNextPart;
 				continue;
 			}
 			return;
@@ -514,103 +530,11 @@ void CConsole::ExecuteLineStroked(int Stroke, const char *pStr, int ClientId, bo
 		else
 			pCommand = FindCommand(Result.m_pCommand, m_FlagMask);
 
-		if(pCommand)
-		{
-			if(ClientId == IConsole::CLIENT_ID_GAME && !(pCommand->m_Flags & CFGFLAG_GAME))
-			{
-				if(Stroke)
-				{
-					char aBuf[CMDLINE_LENGTH + 64];
-					str_format(aBuf, sizeof(aBuf), "Command '%s' cannot be executed from a map.", Result.m_pCommand);
-					Print(OUTPUT_LEVEL_STANDARD, "console", aBuf);
-				}
-			}
-			else if(ClientId == IConsole::CLIENT_ID_NO_GAME && pCommand->m_Flags & CFGFLAG_GAME)
-			{
-				if(Stroke)
-				{
-					char aBuf[CMDLINE_LENGTH + 64];
-					str_format(aBuf, sizeof(aBuf), "Command '%s' cannot be executed from a non-map config file.", Result.m_pCommand);
-					Print(OUTPUT_LEVEL_STANDARD, "console", aBuf);
-					str_format(aBuf, sizeof(aBuf), "Hint: Put the command in '%s.cfg' instead of '%s.map.cfg' ", g_Config.m_SvMap, g_Config.m_SvMap);
-					Print(OUTPUT_LEVEL_STANDARD, "console", aBuf);
-				}
-			}
-			else if(CanUseCommand(Result.m_ClientId, pCommand))
-			{
-				int IsStrokeCommand = 0;
-				if(Result.m_pCommand[0] == '+')
-				{
-					// insert the stroke direction token
-					Result.AddArgument(m_apStrokeStr[Stroke]);
-					IsStrokeCommand = 1;
-				}
-
-				if(Stroke || IsStrokeCommand)
-				{
-					if(int Error = ParseArgs(&Result, pCommand->m_pParams))
-					{
-						char aBuf[CMDLINE_LENGTH + 64];
-						if(Error == PARSEARGS_INVALID_INTEGER)
-							str_format(aBuf, sizeof(aBuf), "%s is not a valid integer.", Result.GetString(Result.NumArguments() - 1));
-						else if(Error == PARSEARGS_INVALID_COLOR)
-							str_format(aBuf, sizeof(aBuf), "%s is not a valid color.", Result.GetString(Result.NumArguments() - 1));
-						else if(Error == PARSEARGS_INVALID_FLOAT)
-							str_format(aBuf, sizeof(aBuf), "%s is not a valid decimal number.", Result.GetString(Result.NumArguments() - 1));
-						else
-							str_format(aBuf, sizeof(aBuf), "Invalid arguments. Usage: %s %s", pCommand->m_pName, pCommand->m_pParams);
-						Print(OUTPUT_LEVEL_STANDARD, "chatresp", aBuf);
-					}
-					else if(m_StoreCommands && pCommand->m_Flags & CFGFLAG_STORE)
-					{
-						m_vExecutionQueue.emplace_back(pCommand, Result);
-					}
-					else
-					{
-						if(pCommand->m_Flags & CMDFLAG_TEST && !g_Config.m_SvTestingCommands)
-						{
-							Print(OUTPUT_LEVEL_STANDARD, "console", "Test commands aren't allowed, enable them with 'sv_test_cmds 1' in your initial config.");
-							return;
-						}
-
-						if(m_pfnTeeHistorianCommandCallback && !(pCommand->m_Flags & CFGFLAG_NONTEEHISTORIC))
-						{
-							m_pfnTeeHistorianCommandCallback(ClientId, m_FlagMask, pCommand->m_pName, &Result, m_pTeeHistorianCommandUserdata);
-						}
-
-						if(Result.GetVictim() == CResult::VICTIM_ME)
-							Result.SetVictim(ClientId);
-
-						if(Result.HasVictim() && Result.GetVictim() == CResult::VICTIM_ALL)
-						{
-							for(int i = 0; i < MAX_CLIENTS; i++)
-							{
-								Result.SetVictim(i);
-								pCommand->m_pfnCallback(&Result, pCommand->m_pUserData);
-							}
-						}
-						else
-						{
-							pCommand->m_pfnCallback(&Result, pCommand->m_pUserData);
-						}
-
-						if(pCommand->m_Flags & CMDFLAG_TEST)
-							m_Cheated = true;
-					}
-				}
-			}
-			else if(Stroke)
-			{
-				char aBuf[CMDLINE_LENGTH + 32];
-				str_format(aBuf, sizeof(aBuf), "Access for command %s denied.", Result.m_pCommand);
-				Print(OUTPUT_LEVEL_STANDARD, "console", aBuf);
-			}
-		}
-		else if(Stroke)
+		if(!pCommand)
 		{
 			// Pass the original string to the unknown command callback instead of the parsed command, as the latter
 			// ends at the first whitespace, which breaks for unknown commands (filenames) containing spaces.
-			if(!m_pfnUnknownCommandCallback(pStr, m_pUnknownCommandUserdata))
+			if(Stroke && !m_pfnUnknownCommandCallback(pStr, m_pUnknownCommandUserdata))
 			{
 				char aBuf[CMDLINE_LENGTH + 32];
 				if(m_FlagMask & CFGFLAG_CHAT)
@@ -619,14 +543,139 @@ void CConsole::ExecuteLineStroked(int Stroke, const char *pStr, int ClientId, bo
 					str_format(aBuf, sizeof(aBuf), "No such command: %s.", Result.m_pCommand);
 				Print(OUTPUT_LEVEL_STANDARD, "chatresp", aBuf);
 			}
+			pStr = ParsedCommand.m_pNextPart;
+			continue;
+		}
+		if(!ExecuteCommand(Stroke, pCommand, &Result))
+			return;
+		pStr = ParsedCommand.m_pNextPart;
+	}
+}
+
+bool CConsole::ExecuteCommand(bool Stroke, CCommand *pCommand, CResult *pResult)
+{
+	if(pResult->m_ClientId == IConsole::CLIENT_ID_GAME && !(pCommand->m_Flags & CFGFLAG_GAME))
+	{
+		if(!Stroke)
+			return true;
+		char aBuf[CMDLINE_LENGTH + 64];
+		str_format(aBuf, sizeof(aBuf), "Command '%s' cannot be executed from a map.", pResult->m_pCommand);
+		Print(OUTPUT_LEVEL_STANDARD, "console", aBuf);
+	}
+	else if(pResult->m_ClientId == IConsole::CLIENT_ID_NO_GAME && pCommand->m_Flags & CFGFLAG_GAME)
+	{
+		if(!Stroke)
+			return true;
+		char aBuf[CMDLINE_LENGTH + 64];
+		str_format(aBuf, sizeof(aBuf), "Command '%s' cannot be executed from a non-map config file.", pResult->m_pCommand);
+		Print(OUTPUT_LEVEL_STANDARD, "console", aBuf);
+		str_format(aBuf, sizeof(aBuf), "Hint: Put the command in '%s.cfg' instead of '%s.map.cfg' ", g_Config.m_SvMap, g_Config.m_SvMap);
+		Print(OUTPUT_LEVEL_STANDARD, "console", aBuf);
+	}
+	else if(CanUseCommand(pResult->m_ClientId, pCommand))
+	{
+		int IsStrokeCommand = 0;
+		if(pResult->m_pCommand[0] == '+')
+		{
+			// insert the stroke direction token
+			pResult->AddArgument(m_apStrokeStr[static_cast<int>(Stroke)]);
+			IsStrokeCommand = 1;
 		}
 
-		pStr = pNextPart;
+		if(!Stroke && !IsStrokeCommand)
+			return true;
+
+		if(int Error = ParseArgs(pResult, pCommand->m_pParams))
+		{
+			char aBuf[CMDLINE_LENGTH + 64];
+			if(Error == PARSEARGS_INVALID_INTEGER)
+				str_format(aBuf, sizeof(aBuf), "%s is not a valid integer.", pResult->GetString(pResult->NumArguments() - 1));
+			else if(Error == PARSEARGS_INVALID_COLOR)
+				str_format(aBuf, sizeof(aBuf), "%s is not a valid color.", pResult->GetString(pResult->NumArguments() - 1));
+			else if(Error == PARSEARGS_INVALID_FLOAT)
+				str_format(aBuf, sizeof(aBuf), "%s is not a valid decimal number.", pResult->GetString(pResult->NumArguments() - 1));
+			else
+				str_format(aBuf, sizeof(aBuf), "Invalid arguments. Usage: %s %s", pCommand->m_pName, pCommand->m_pParams);
+			Print(OUTPUT_LEVEL_STANDARD, "chatresp", aBuf);
+		}
+		else if(m_StoreCommands && pCommand->m_Flags & CFGFLAG_STORE)
+		{
+			m_vExecutionQueue.emplace_back(pCommand, *pResult);
+		}
+		else if(pCommand->m_Flags & CMDFLAG_TEST && !g_Config.m_SvTestingCommands)
+		{
+			Print(OUTPUT_LEVEL_STANDARD, "console", "Test commands aren't allowed, enable them with 'sv_test_cmds 1' in your initial config.");
+			return false;
+		}
+		else
+		{
+			if(m_pfnTeeHistorianCommandCallback && !(pCommand->m_Flags & CFGFLAG_NONTEEHISTORIC))
+			{
+				m_pfnTeeHistorianCommandCallback(pResult->m_ClientId, m_FlagMask, pCommand->m_pName, pResult, m_pTeeHistorianCommandUserdata);
+			}
+
+			int FanOutSlot = -1;
+			std::vector<int> vFanOutIds;
+			for(unsigned Slot = 0; Slot < pResult->m_vVictims.size(); Slot++)
+			{
+				if(!pResult->m_vVictims[Slot].m_aSpecialVictim[0])
+					continue;
+				std::optional<std::vector<int>> Victims;
+				if(m_pfnGetVictimsCommandCallback)
+					Victims = m_pfnGetVictimsCommandCallback(pResult->m_ClientId, pResult->m_vVictims[Slot].m_aSpecialVictim, m_pGetVictimsCommandUserData);
+				if(!Victims.has_value())
+				{
+					log_error("console", "Invalid victim '%s'", pResult->m_vVictims[Slot].m_aSpecialVictim);
+					return false;
+				}
+				if(Victims->size() != 1 && FanOutSlot >= 0)
+				{
+					log_error("console", "Only one parameter may target multiple clients");
+					return false;
+				}
+				if(Victims->size() == 1)
+				{
+					pResult->SetVictim(Slot, Victims->front());
+				}
+				else
+				{
+					FanOutSlot = Slot;
+					vFanOutIds = std::move(Victims.value());
+				}
+			}
+
+			if(FanOutSlot < 0)
+			{
+				pCommand->m_pfnCallback(pResult, pCommand->m_pUserData);
+			}
+			else
+			{
+				for(const int VictimId : vFanOutIds)
+				{
+					pResult->SetVictim(FanOutSlot, VictimId);
+					pCommand->m_pfnCallback(pResult, pCommand->m_pUserData);
+				}
+			}
+
+			if(pCommand->m_Flags & CMDFLAG_TEST)
+				m_Cheated = true;
+		}
 	}
+	else if(Stroke)
+	{
+		char aBuf[CMDLINE_LENGTH + 32];
+		str_format(aBuf, sizeof(aBuf), "Access for command %s denied.", pResult->m_pCommand);
+		Print(OUTPUT_LEVEL_STANDARD, "console", aBuf);
+	}
+	return true;
 }
 
 bool CConsole::CanUseCommand(int ClientId, const IConsole::ICommandInfo *pCommand) const
 {
+	// config files, econ, fifo and passed votes have full access
+	if(ClientId == IConsole::CLIENT_ID_UNSPECIFIED || ClientId == IConsole::CLIENT_ID_GAME || ClientId == IConsole::CLIENT_ID_NO_GAME)
+		return true;
+	dbg_assert(ClientId >= 0, "Invalid ClientId: %d", ClientId);
 	// the fallback is needed for the client and rust tests
 	if(!m_pfnCanUseCommandCallback)
 		return true;
@@ -666,8 +715,8 @@ CConsole::CCommand *CConsole::FindCommand(const char *pName, int FlagMask)
 
 void CConsole::ExecuteLine(const char *pStr, int ClientId, bool InterpretSemicolons)
 {
-	CConsole::ExecuteLineStroked(1, pStr, ClientId, InterpretSemicolons); // press it
-	CConsole::ExecuteLineStroked(0, pStr, ClientId, InterpretSemicolons); // then release it
+	ExecuteLineStroked(true, pStr, ClientId, InterpretSemicolons); // press it
+	ExecuteLineStroked(false, pStr, ClientId, InterpretSemicolons); // then release it
 }
 
 void CConsole::ExecuteLineFlag(const char *pStr, int FlagMask, int ClientId, bool InterpretSemicolons)
@@ -690,7 +739,10 @@ bool CConsole::ExecuteFile(const char *pFilename, int ClientId, bool LogFailure,
 			return false;
 	}
 	if(!m_pStorage)
+	{
+		log_error("console", "Storage is not initialized");
 		return false;
+	}
 
 	// push this one to the stack
 	CExecFile ThisFile;
@@ -702,11 +754,9 @@ bool CConsole::ExecuteFile(const char *pFilename, int ClientId, bool LogFailure,
 	// exec the file
 	CLineReader LineReader;
 	bool Success = false;
-	char aBuf[32 + IO_MAX_PATH_LENGTH];
 	if(LineReader.OpenFile(m_pStorage->OpenFile(pFilename, IOFLAG_READ, StorageType)))
 	{
-		str_format(aBuf, sizeof(aBuf), "executing '%s'", pFilename);
-		Print(IConsole::OUTPUT_LEVEL_STANDARD, "console", aBuf);
+		log_info("console", "executing '%s'", pFilename);
 
 		while(const char *pLine = LineReader.Get())
 		{
@@ -717,8 +767,7 @@ bool CConsole::ExecuteFile(const char *pFilename, int ClientId, bool LogFailure,
 	}
 	else if(LogFailure)
 	{
-		str_format(aBuf, sizeof(aBuf), "failed to open '%s'", pFilename);
-		Print(IConsole::OUTPUT_LEVEL_STANDARD, "console", aBuf);
+		log_error("console", "failed to open '%s'", pFilename);
 	}
 
 	m_pFirstExec = pPrev;
@@ -727,7 +776,7 @@ bool CConsole::ExecuteFile(const char *pFilename, int ClientId, bool LogFailure,
 
 void CConsole::Con_Echo(IResult *pResult, void *pUserData)
 {
-	((CConsole *)pUserData)->Print(IConsole::OUTPUT_LEVEL_STANDARD, "console", pResult->GetString(0));
+	log_info("console", "%s", pResult->GetString(0));
 }
 
 void CConsole::Con_Exec(IResult *pResult, void *pUserData)
@@ -767,7 +816,9 @@ void CConsole::ConCommandAccess(IResult *pResult, void *pUser)
 		}
 	}
 	else
+	{
 		str_format(aBuf, sizeof(aBuf), "No such command: '%s'.", pResult->GetString(0));
+	}
 
 	pConsole->Print(OUTPUT_LEVEL_STANDARD, "console", aBuf);
 }
@@ -818,7 +869,7 @@ void CConsole::ConCommandStatus(IResult *pResult, void *pUser)
 	pConsole->PrintCommandList(AccessLevel.value(), 0);
 }
 
-void CConsole::ConUserCommandStatus(IResult *pResult, void *pUser)
+void CConsole::ConCmdlistChat(IResult *pResult, void *pUser)
 {
 	CConsole *pConsole = static_cast<CConsole *>(pUser);
 	pConsole->PrintCommandList(EAccessLevel::USER, CMDFLAG_PRACTICE);
@@ -846,6 +897,8 @@ CConsole::CConsole(int FlagMask)
 	m_pFirstExec = nullptr;
 	m_pfnTeeHistorianCommandCallback = nullptr;
 	m_pTeeHistorianCommandUserdata = nullptr;
+	m_pfnGetVictimsCommandCallback = nullptr;
+	m_pGetVictimsCommandUserData = nullptr;
 
 	m_pStorage = nullptr;
 
@@ -855,7 +908,7 @@ CConsole::CConsole(int FlagMask)
 
 	Register("access_level", "s[command] ?s['admin'|'moderator'|'helper'|'all']", CFGFLAG_SERVER, ConCommandAccess, this, "Specify command accessibility for given access level");
 	Register("access_status", "s['admin'|'moderator'|'helper'|'all']", CFGFLAG_SERVER, ConCommandStatus, this, "List all commands which are accessible for given access level");
-	Register("cmdlist", "", CFGFLAG_SERVER | CFGFLAG_CHAT, ConUserCommandStatus, this, "List all commands which are accessible for users");
+	Register("cmdlist", "", CFGFLAG_SERVER | CFGFLAG_CHAT, ConCmdlistChat, this, "List all commands which are accessible for users");
 
 	// DDRace
 
@@ -1064,18 +1117,10 @@ void CConsole::Con_Chain(IResult *pResult, void *pUserData)
 void CConsole::Chain(const char *pName, FChainCommandCallback pfnChainFunc, void *pUser)
 {
 	CCommand *pCommand = FindCommand(pName, m_FlagMask);
-
-	if(!pCommand)
-	{
-		char aBuf[256];
-		str_format(aBuf, sizeof(aBuf), "failed to chain '%s'", pName);
-		Print(IConsole::OUTPUT_LEVEL_DEBUG, "console", aBuf);
-		return;
-	}
-
-	CChain *pChainInfo = new CChain();
+	dbg_assert(pCommand != nullptr, "Invalid command to chain: '%s'", pName);
 
 	// store info
+	CChain *pChainInfo = new CChain();
 	pChainInfo->m_pfnChainCallback = pfnChainFunc;
 	pChainInfo->m_pUserData = pUser;
 	pChainInfo->m_pfnCallback = pCommand->m_pfnCallback;
@@ -1115,34 +1160,29 @@ const IConsole::ICommandInfo *CConsole::GetCommandInfo(const char *pName, int Fl
 
 std::unique_ptr<IConsole> CreateConsole(int FlagMask) { return std::make_unique<CConsole>(FlagMask); }
 
-int CConsole::CResult::GetVictim() const
+int CConsole::CResult::GetVictim(unsigned Slot) const
 {
-	return m_Victim;
+	dbg_assert(Slot < m_vVictims.size(), "victim slot %u out of range", Slot);
+	dbg_assert(m_vVictims[Slot].m_Id.has_value(), "victim %u has no value", Slot);
+	return m_vVictims[Slot].m_Id.value();
 }
 
-void CConsole::CResult::ResetVictim()
+void CConsole::CResult::SetVictim(unsigned Slot, int Victim)
 {
-	m_Victim = VICTIM_NONE;
+	dbg_assert(Slot < m_vVictims.size(), "victim slot %u out of range", Slot);
+	dbg_assert(in_range(Victim, 0, MAX_CLIENTS - 1), "Victim ID %d out of range [0, %d]", Victim, MAX_CLIENTS - 1);
+	m_vVictims[Slot].m_Id = Victim;
 }
 
-bool CConsole::CResult::HasVictim() const
+void CConsole::CResult::AddVictim(const char *pVictim)
 {
-	return m_Victim != VICTIM_NONE;
-}
-
-void CConsole::CResult::SetVictim(int Victim)
-{
-	m_Victim = std::clamp<int>(Victim, VICTIM_NONE, MAX_CLIENTS - 1);
-}
-
-void CConsole::CResult::SetVictim(const char *pVictim)
-{
-	if(!str_comp(pVictim, "me"))
-		m_Victim = VICTIM_ME;
-	else if(!str_comp(pVictim, "all"))
-		m_Victim = VICTIM_ALL;
+	CVictim Victim;
+	int Value;
+	if(str_toint(pVictim, &Value) && in_range(Value, 0, MAX_CLIENTS - 1))
+		Victim.m_Id = Value;
 	else
-		m_Victim = std::clamp<int>(str_toint(pVictim), 0, MAX_CLIENTS - 1);
+		str_copy(Victim.m_aSpecialVictim, pVictim);
+	m_vVictims.push_back(Victim);
 }
 
 std::optional<ColorHSLA> CConsole::ColorParse(const char *pStr, float DarkestLighting)
@@ -1163,23 +1203,41 @@ std::optional<ColorHSLA> CConsole::ColorParse(const char *pStr, float DarkestLig
 			return std::nullopt;
 	}
 	else if(!str_comp_nocase(pStr, "red"))
+	{
 		return ColorHSLA(0.0f / 6.0f, 1.0f, 0.5f);
+	}
 	else if(!str_comp_nocase(pStr, "yellow"))
+	{
 		return ColorHSLA(1.0f / 6.0f, 1.0f, 0.5f);
+	}
 	else if(!str_comp_nocase(pStr, "green"))
+	{
 		return ColorHSLA(2.0f / 6.0f, 1.0f, 0.5f);
+	}
 	else if(!str_comp_nocase(pStr, "cyan"))
+	{
 		return ColorHSLA(3.0f / 6.0f, 1.0f, 0.5f);
+	}
 	else if(!str_comp_nocase(pStr, "blue"))
+	{
 		return ColorHSLA(4.0f / 6.0f, 1.0f, 0.5f);
+	}
 	else if(!str_comp_nocase(pStr, "magenta"))
+	{
 		return ColorHSLA(5.0f / 6.0f, 1.0f, 0.5f);
+	}
 	else if(!str_comp_nocase(pStr, "white"))
+	{
 		return ColorHSLA(0.0f, 0.0f, 1.0f);
+	}
 	else if(!str_comp_nocase(pStr, "gray"))
+	{
 		return ColorHSLA(0.0f, 0.0f, 0.5f);
+	}
 	else if(!str_comp_nocase(pStr, "black"))
+	{
 		return ColorHSLA(0.0f, 0.0f, 0.0f);
+	}
 
 	return std::nullopt;
 }

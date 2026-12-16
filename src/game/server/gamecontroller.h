@@ -6,8 +6,8 @@
 #include <base/dbg.h>
 #include <base/vmath.h>
 
+#include <engine/http.h> // ddnet-insta
 #include <engine/map.h>
-#include <engine/shared/http.h> // ddnet-insta
 #include <engine/shared/protocol.h>
 
 #include <generated/protocol.h>
@@ -16,8 +16,8 @@
 #include <game/server/gamecontext.h> // ddnet-insta
 #include <game/server/teams.h>
 
+#include <insta/server/db/stats.h> // ddnet-insta
 #include <insta/server/enums.h> // ddnet-insta
-#include <insta/server/sql_stats.h> // ddnet-insta
 #include <insta/server/structs.h> // ddnet-insta
 
 struct CScoreLoadBestTimeResult;
@@ -145,8 +145,8 @@ public:
 
 	void SetGamePaused(bool Paused);
 	bool IsGamePaused() const;
-	void StartRound();
-	// void EndRound(); // ddnet-insta
+	virtual void StartRound();
+	virtual void EndRound();
 	void ChangeMap(const char *pToMap);
 
 	/*
@@ -212,7 +212,7 @@ public:
 	// spawn
 	virtual bool CanSpawn(int Team, vec2 *pOutPos, int ClientId);
 
-	virtual void DoTeamChange(class CPlayer *pPlayer, int Team, bool DoChatMsg = true);
+	virtual void DoTeamChange(class CPlayer *pPlayer, int Team, bool DoChatMsg);
 
 	int TileFlagsToPickupFlags(int TileFlags) const;
 
@@ -227,6 +227,8 @@ public:
 	CClientMask GetMaskForPlayerWorldEvent(int Asker, int ExceptID = -1);
 
 	bool IsTeamPlay() const { return m_GameFlags & GAMEFLAG_TEAMS; }
+	int GameFlags() const { return m_GameFlags; }
+
 	// DDRace
 
 	std::optional<float> m_CurrentRecord;

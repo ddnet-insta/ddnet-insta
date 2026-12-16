@@ -18,8 +18,9 @@
 #include <game/server/gamecontext.h>
 #include <game/server/teams.h>
 
+#include <insta/server/db/insta.h>
+#include <insta/server/db/stats.h>
 #include <insta/server/enums.h>
-#include <insta/server/sql_stats.h>
 #include <insta/server/sql_stats_player.h>
 #include <insta/server/structs.h>
 
@@ -37,6 +38,29 @@ public:
 	//  \__,_|\__,_|_| |_|\___|\__|    |_|_| |_|___/\__\__,_|
 	//
 	//
+
+	/*
+		Function: CreateTee
+			Call this method to spawn a new tee in the world.
+			It is a server controlled tee with no real client connect to it.
+			That tee will take up a server slot.
+
+		Arguments:
+			pName - The display name of the new tee
+
+		Returns:
+			Client Id of the new tee. Or -1 on error.
+	*/
+	virtual int CreateTee(const char *pName) { return -1; }
+
+	/*
+		Function: DropTee
+			Counter part to CreateTee()
+
+		Arguments:
+			ClientId - Client id returned by CreateTee()
+	*/
+	virtual void DropTee(int ClientId) {}
 
 	/*
 		Function: OnCharacterTakeDamage
@@ -92,6 +116,19 @@ public:
 			false - otherwise
 	*/
 	virtual bool IsPickupEntity(int Index) const;
+
+	/*
+		Function: DoesKillCount
+			Called when a character dies and checks if the kill should be ignored.
+			So the killer is not shown in the kill feed and not rewarded any points.
+
+		Arguments:
+			pVictim - The CCharacter that died.
+			Killer - The client id of the killer. Can be negative!
+			Weapon - What weapon that killed it. Can be -1 for undefined
+				weapon when switching team or player suicides.
+	*/
+	virtual bool DoesKillCount(class CCharacter *pVictim, int Killer, int Weapon);
 
 	/*
 		Function: OnCharacterDeathImpl
@@ -161,7 +198,7 @@ public:
 
 	/*
 		Function: OnKill
-			This method is called when one player kills another (no selfkills).
+			This method is called when one player kills another (no selfkills or team kills).
 			It should be called before the victims character is marked as dead.
 			It is similar to OnCharacterTakeDamage() and OnCharacterDeath()
 			and is here to stadardize the concept of what a kill is across game types.
@@ -305,8 +342,34 @@ public:
 			and can be used in addition to the controllers constructor
 
 			Its main use case is running code in a base controller after its child constructor
+
+		Arguments:
+			ServerStart - is only true once in the very beginning when the server starts
+				      will be false for all the other calls that happen on
+				      reload, round end and map change
 	*/
-	virtual void OnInit() {}
+	virtual void OnInit(bool ServerStart) {}
+
+	/*
+		Function: OnShutdown
+			Will be called once in the very end when the server is fully shutting down.
+			This is the counter part to ``OnInit(ServerStart = true)`` but not to ``OnInit(ServerStart = false)``
+
+			If you need something that is called on reloads, map changes and so on have a look at
+			``OnRoundEnd()``, ``OnRoundStart()`` or use your controllers destructor.
+			Or if you need something that is called before every controller destruction but not
+			the final one checkout `OnBeforeReload()`
+	*/
+	virtual void OnShutdown() {}
+
+	/*
+		Function: OnBeforeReload
+			Will be called before the controller gets destructed.
+			You can do cleanup here that has to be done when switching modes or doing a rcon "reload".
+			It will not be called on the final shutdown when the server goes fully offline.
+			If you need that checkout `OnShutdown()`
+	*/
+	virtual void OnBeforeReload() {}
 
 	/*
 		Function: ForceNetworkClipping
@@ -352,6 +415,18 @@ public:
 			And to load the data again you have to also implement
 			OnClientDataRestore()
 
+			See also OnDataPersist() if you want to store more global server state
+			instead of player specific data
+
+			WARNING: be careful if you store gametype specific data here.
+				 if the server changes gametype at runtime with players connected
+				 by running the rcon command "sv_gametype xyz;reload"
+				 the data persistence and loading will be handled by two different
+				 gametype controllers! So there will be data corruption unless
+				 you explicitly handle that case!
+				 So adding new data here should ideally be done in the insta core controller
+				 or in the core controller of your fork which is used for all modes.
+
 		Arguments:
 			pPlayer - the player that is about to be destroyed (read from here)
 			pData - the struct that can store the values across map changes (write to this)
@@ -360,17 +435,11 @@ public:
 
 	/*
 		Function: OnClientDataRestore
-			Will be called on map load. But only for players
-			that have persisted data from the last map change.
+			Counter part to OnClientDataPersist()
 
-			Will be called before map changes.
-			Store your data here that you want to keep across map changes.
-			To extended the data struct have a look at the file
-
-			src/game/server/instagib/persistent_client_data.h
-
-			And to load the data again you have to also implement
-			OnClientDataRestore()
+			WARNING: see the warning section in OnClientDataPersist()
+				 if you override this method and extend it in one gamemode
+				 there will be data corruption on gametype change
 
 		Arguments:
 			pPlayer - the player that is about to be destroyed (write to this)
@@ -378,7 +447,44 @@ public:
 	*/
 	virtual void OnClientDataRestore(CPlayer *pPlayer, const CGameContext::CPersistentClientData *pData) {}
 
+	/*
+		Function: OnClientDataPersist
+			Will be called before map changes.
+			Store your data here that you want to keep across map changes.
+			To extended the data struct have a look at the file
+
+			src/game/server/instagib/persistent_data.h
+
+			And to load the data again you have to also implement
+			OnDataRestore()
+
+			See also OnClientDataPersist() if you want to store player specific data
+
+			WARNING: be careful if you store gametype specific data here.
+				 if the server changes gametype at runtime with players connected
+				 by running the rcon command "sv_gametype xyz;reload"
+				 the data persistence and loading will be handled by two different
+				 gametype controllers! So there will be data corruption unless
+				 you explicitly handle that case!
+				 So adding new data here should ideally be done in the insta core controller
+				 or in the core controller of your fork which is used for all modes.
+
+		Arguments:
+			pData - the struct that can store the values across map changes (write to this)
+	*/
 	virtual void OnDataPersist(CGameContext::CPersistentData *pData) {}
+
+	/*
+		Function: OnDataRestore
+			Counter part to OnDataPersist()
+
+			WARNING: see the warning section in OnDataPersist()
+				 if you override this method and extend it in one gamemode
+				 there will be data corruption on gametype change
+
+		Arguments:
+			pData - the struct that can store the values across map changes (read from here)
+	*/
 	virtual void OnDataRestore(const CGameContext::CPersistentData *pData) {}
 
 	/*
@@ -639,6 +745,25 @@ public:
 	virtual void OnSpecChatCmd(IConsole::IResult *pResult, void *pUserData);
 
 	/*
+		Function: OnKillChatCmd
+			Called when a player runs the /kill ddnet chat command
+			Contains the full implementation
+
+		Arguments:
+			pResult - the parsed arguments passed to the chat command by the user
+			pUserData - the callback context you can safely ignore. This is only useful
+				    if you want to call the original static ddnet callback
+	*/
+	virtual void OnKillChatCmd(IConsole::IResult *pResult, void *pUserData);
+
+	/*
+		Function: OnInfoChatCmd
+			Called when a player runs the /info ddnet chat command
+			Contains the full implementation
+	*/
+	virtual void OnInfoChatCmd(IConsole::IResult *pResult, void *pUserData);
+
+	/*
 		Function: OnCreditsChatCmd
 			Called when a player runs the /credits ddnet chat command
 			Contains the full implementation
@@ -684,7 +809,7 @@ public:
 		Returns:
 			return true to not run the ddnet code and abort the start
 	*/
-	virtual bool OnRaceStart(int ClientId) { return false; }
+	virtual bool OnRaceStart(int ClientId);
 
 	/*
 		Function: OnChangeInfoNetMessage
@@ -785,14 +910,19 @@ public:
 
 		Arguments:
 			pClientInfo - the client info that was filled by the ddnet-server that it would like to send
+			RealClientId - The real client id of the player who's info we send
+					    inside of pClientInfo there might be a fake translation id
 			ClientId - Client that receives this net message
+			Flags - the msg send flags like MSGFLAG_VITAL
 
 		Returns:
 			return true when the message was actually sent
 	*/
 	virtual bool SendClientInfo7(
 		const protocol7::CNetMsg_Sv_ClientInfo *pClientInfo,
-		int ClientId);
+		int RealClientId,
+		int ClientId,
+		int Flags);
 
 	/*
 		Function: SendClientDrop7
@@ -804,14 +934,19 @@ public:
 
 		Arguments:
 			pMsg - the info that was filled by the ddnet-server that it would like to send
+			RealClientId - The real client id of the player who's disconnect we send
+				       inside of pMsg there might be a fake translation id
 			ClientId - Client that receives this net message
+			Flags - the msg send flags like MSGFLAG_VITAL
 
 		Returns:
 			return true when the message was actually sent
 	*/
 	virtual bool SendClientDrop7(
 		const protocol7::CNetMsg_Sv_ClientDrop *pMsg,
-		int ClientId);
+		std::optional<int> RealClientId,
+		int ClientId,
+		int Flags);
 
 	/*
 		Function: GetPlayerTeam
@@ -942,6 +1077,302 @@ public:
 	virtual bool IsPlaying(const CPlayer *pPlayer);
 
 	/*
+		Function: CreateAccountsTable
+			This is implemented in accounts.cpp you should not have to override it.
+			It will be called on server start or when accounts are turned on during
+			runtime of the server.
+			It does create the main accounts table and also additional tables
+			that were activated by the current game mode.
+	*/
+	virtual void CreateAccountsTable() {}
+
+	/*
+		Function: OnLogin
+			Called when the login thread finished successfully
+			and a player entered a correct username password combination
+			using the /login chat command
+
+		Arguments:
+			pAccount - the account data that was loaded
+			pPlayer - player that logged in
+	*/
+	virtual void OnLogin(const CAccount *pAccount, class CPlayer *pPlayer) {}
+
+	/*
+		Function: OnRegister
+			Called when the register thread finished successfully
+			this is triggered by a player using the /register chat command
+
+		Arguments:
+			pPlayer - player that logged in
+	*/
+	virtual void OnRegister(class CPlayer *pPlayer) {}
+
+	/*
+		Function: LogoutAccount
+			Called when a player uses the logout chat command
+			or leaves the game.
+			Makes sure the account is correctly logged out.
+
+			You can override this method to run additional code on logout
+			but make sure to call the parents method otherwise the accounts
+			get locked on disconnect.
+
+		Arguments:
+			pPlayer - player that logged out or disconnected
+			pSuccessMessage - string that will be printed to the logged in player in chat after successful logout
+			IsDisconnect - if the logout was triggered by disconnect
+	*/
+	virtual void LogoutAccount(class CPlayer *pPlayer, const char *pSuccessMessage, bool IsDisconnect) {}
+
+	/*
+		Function: LogoutAllAccounts
+			Logs out all players on this server.
+			This is implemented in the insta core controller.
+
+		Arguments:
+			pSuccessMessage - string that will be printed to the logged out player in chat after successful logout
+	*/
+	virtual void LogoutAllAccounts(const char *pSuccessMessage = "Logged out of account") {}
+
+	/*
+		Function: OnLogout
+			Called on successful logout.
+			This is not guaranteed to be called!
+			If a player disconnects this will not be called.
+			It is only used for the logout chat command.
+
+			If you need to run code on every logout.
+			Hook into the login start which is `LogoutAccount()`
+
+		Arguments:
+			pPlayer - player that logged out
+	*/
+	virtual void OnLogout(class CPlayer *pPlayer, const char *pMessage) {}
+
+	/*
+		Function: IsAccountRatelimited
+			If the user is ratelimited and can not run any account database actions.
+			This block chat commands such as /login, /logout, /register, /changepassword
+			if it returns true.
+
+			Can later also be extended to implement anti bruteforce protection.
+
+		Arguments:
+			ClientId - id of the player to check, can be -1 for econ
+			pReason - buffer the reason for ratelimit will be written to (can be null) will be an empty string if not ratelimited
+			ReasonSize - size of the pReason in bytes
+
+		Returns:
+			true - if all account operations (except saving on disconnect) should be blocked
+			false - if all account operations are allowed
+	*/
+	virtual bool IsAccountRatelimited(int ClientId, char *pReason, int ReasonSize) { return false; }
+
+	/*
+		Function: IsAccountRconCmdRatelimited
+			If the user is ratelimited and can not run any account related rcon
+			commands that operate on the database.
+
+			This blocks rcon commands such as "acc_set_password"
+			if it returns true.
+
+		Arguments:
+			ClientId - id of the player to check
+			pReason - buffer the reason for ratelimit will be written to (can be null) will be an empty string if not ratelimited
+			ReasonSize - size of the pReason in bytes
+
+		Returns:
+			true - if all rcon account operations (not affecting own account only rcon commands)
+			false - if all rcon account operations are allowed
+	*/
+	virtual bool IsAccountRconCmdRatelimited(int ClientId, char *pReason, int ReasonSize) { return false; }
+
+	/*
+		Function: RconAccountList
+			Called when an admin uses the "acc_list" rcon command.
+
+		Arguments:
+			pSearch - string to search for and filter the list (should show all entries when empty)
+	*/
+	virtual void RconAccountList(const char *pSearch) {}
+
+	/*
+		Function: RconForceSetPassword
+			Called when an admin uses the "acc_set_password" rcon command.
+			This method initiates the process.
+
+		Arguments:
+			ClientId - Client Id of the admin that initiated the request
+				   can be -1 for econ and fifo
+			pUsername - account that should be updated
+			pPassword - new password that will overwrite the old one
+	*/
+	virtual void RconForceSetPassword(int ClientId, const char *pUsername, const char *pPassword) {}
+
+	/*
+		Function: RconForceLogout
+			Called when an admin uses the "acc_logout" rcon command.
+			This method initiates the process.
+
+		Arguments:
+			ClientId - Client Id of the admin that initiated the request
+				   can be -1 for econ and fifo
+			pUsername - account that should be logged out
+	*/
+	virtual void RconForceLogout(int ClientId, const char *pUsername) {}
+
+	/*
+		Function: RconLockAccount
+			Called when an admin uses the "acc_lock" rcon command.
+			This method initiates the process.
+
+		Arguments:
+			ClientId - Client Id of the admin that initiated the request
+				   can be -1 for econ and fifo
+			pUsername - account that should be locked
+	*/
+	virtual void RconLockAccount(int ClientId, const char *pUsername) {}
+
+	/*
+		Function: RconUnlockAccount
+			Called when an admin uses the "acc_unlock" rcon command.
+			This method initiates the process.
+
+		Arguments:
+			ClientId - Client Id of the admin that initiated the request
+				   can be -1 for econ and fifo
+			pUsername - account that should be unlocked
+	*/
+	virtual void RconUnlockAccount(int ClientId, const char *pUsername) {}
+
+	/*
+		Function: RconAccountInfo
+			Called when an admin uses the "acc_info" rcon command.
+			This method initiates the process.
+
+		Arguments:
+			ClientId - Client Id of the admin that initiated the request
+				   can be -1 for econ and fifo
+			pUsername - account that should be displayed
+	*/
+	virtual void RconAccountInfo(int ClientId, const char *pUsername) {}
+
+	/*
+		Function: RconAccountStatus
+			Called when an admin uses the "acc_status" rcon command.
+			This method initiates the process.
+
+		Arguments:
+			ClientId - Client Id of the admin that initiated the request
+				   can be -1 for econ and fifo
+	*/
+	virtual void RconAccountStatus(int ClientId) {}
+
+	/*
+		Function: RconAccountRatelimits
+			Called when an admin uses the "acc_ratelimits" rcon command.
+			This method initiates the process.
+
+		Arguments:
+			AdminClientId - Client Id of the admin that initiated the request
+					can be -1 for econ and fifo
+			VictimClientId - Client Id of the player whose ratelimits are being checked or reset
+			pCommand - this is the argument passed by the admin. We expect this to be "reset" or empty.
+	*/
+	virtual void RconAccountRatelimits(int AdminClientId, int VictimClientId, const char *pCommand) {}
+
+	/*
+		Function: RequestChangePassword
+			Called when a player uses the changepassword chat command.
+			See also `OnChangePassword()` which is called when the password change
+			was applied successfully.
+
+			You can override this method to run additional code on password change
+			but make sure to call the parents method.
+
+		Arguments:
+			pPlayer - player that requested a password change
+	*/
+	virtual void RequestChangePassword(class CPlayer *pPlayer, const char *pOldPassword, const char *pNewPassword) {}
+
+	/*
+		Function: OnChangedPassword
+			Called on successful password change.
+			This is not guaranteed to be called!
+			If a player disconnects this will not be called.
+			It is only used for the changepassword chat command.
+
+			If you need to run code on every password change attempt.
+			Hook into the request start which is `RequestChangePassword()`
+
+		Arguments:
+			pPlayer - player that changed the password
+	*/
+	virtual void OnChangePassword(class CPlayer *pPlayer) {}
+
+	/*
+		Function: OnFailedAccountLogin
+			Called if a /login chat command failed
+
+		Arguments:
+			pPlayer - player that requested the login
+			pErrorMsg - the error message that will be sent to the user in the chat
+			pUsername - the username of the account that the player tried to log in to
+	*/
+	virtual void OnFailedAccountLogin(class CPlayer *pPlayer, const char *pErrorMsg, const char *pUsername) {}
+
+	/*
+		Function: ChatCmdDisplayName
+			Called when a player uses the /displayname chat command.
+
+			You can override this method to run additional code on name claim attempt
+			but make sure to call the parents method.
+
+		Arguments:
+			pPlayer - player that requested a name claim
+	*/
+	virtual void ChatCmdDisplayName(class CPlayer *pPlayer) {}
+
+	/*
+		Function: ChatCmdLockName
+			Called when a player uses the /lockname chat command.
+
+			You can override this method to run additional code on name protect attempt
+			but make sure to call the parents method.
+
+		Arguments:
+			pPlayer - player that requested a name claim
+	*/
+	virtual void ChatCmdLockName(class CPlayer *pPlayer) {}
+
+	/*
+		Function: OnDisplayNameSet
+			Called when the display name was successfully set
+			and the pPlayers account is now the name owner.
+			This happens when someone uses the /displayname chat command
+
+		Arguments:
+			pPlayer - player that requested a name claim
+			pDisplayName - the display name that was claimed
+			pUsername - username of the account that now owns the name
+	*/
+	virtual void OnDisplayNameSet(class CPlayer *pPlayer, const char *pDisplayName, const char *pUsername) {}
+
+	/*
+		Function: OnNameLocked
+			Called when the /lockname worker thread finished
+			prints the success message to the user
+
+		Arguments:
+			pPlayer - player that requested a name claim
+			pDisplayName - the display name that was claimed
+			pUsername - username of the account that now owns the name
+			IsProtected - the new locked state because the command toggles the lock on and off
+	*/
+	virtual void OnNameLocked(class CPlayer *pPlayer, const char *pDisplayName, const char *pUsername, bool IsProtected) {}
+
+	/*
 		Function: OnShowStatsAll
 			called from the main thread when a SQL worker finished querying stats from the database
 
@@ -996,11 +1427,19 @@ public:
 			This can be used for save servers to display the players
 			all time stats in the scoreboard
 
+			It is called when the sql worker finished no matter if previous stats
+			were found or not. If no stats were found for this name yet the stats
+			will be a nullptr.
+
 		Arguments:
-			pStats - stats struct that was loaded
+			pStatsOrNullptr - stats struct that was loaded or nullptr if the player did not collect
+					  any stats on this name yet
+			pName - the name that was looked up. This should in most cases match the pPlayer's current
+				in game name but is not guaranteed to be the same. The names can differe if the
+				user performed a rename while the worker thread was running.
 			pPlayer - player the stats are from
 	*/
-	virtual void OnLoadedNameStats(const CSqlStatsPlayer *pStats, class CPlayer *pPlayer) {}
+	virtual void OnLoadedNameStats(const CSqlStatsPlayer *pStatsOrNullptr, const char *pName, class CPlayer *pPlayer) {}
 
 	/*
 		Function: OnShowRank
@@ -1094,7 +1533,18 @@ public:
 	virtual int SnapPlayerFlags7(int SnappingClient, CPlayer *pPlayer, int PlayerFlags7) { return PlayerFlags7; }
 
 	/*
-		Function: SnapPlayer6
+		Function: SnapClientInfo
+			Alter snap info on send
+
+		Arguments:
+			SnappingClient - Client Id of the player that will receive the snapshot
+			pPlayer - CPlayer that is being snapped
+			pClientInfo - (in and output) info that is being snappend which is already pre filled by ddnet and can be altered.
+	*/
+	virtual void SnapClientInfo(int SnappingClient, CPlayer *pPlayer, CNetObj_ClientInfo *pClientInfo) {}
+
+	/*
+		Function: SnapPlayerInfo6
 			Alter snap values for 0.6 snapshots.
 			For 0.7 use `SnapPlayerFlags7()` and `SnapPlayerScore()`
 
@@ -1104,10 +1554,9 @@ public:
 		Arguments:
 			SnappingClient - Client Id of the player that will receive the snapshot
 			pPlayer - CPlayer that is being snapped
-			pClientInfo - (in and output) info that is being snappend which is already pre filled by ddnet and can be altered.
 			pPlayerInfo - (in and output) info that is being snappend which is already pre filled by ddnet and can be altered.
 	*/
-	virtual void SnapPlayer6(int SnappingClient, CPlayer *pPlayer, CNetObj_ClientInfo *pClientInfo, CNetObj_PlayerInfo *pPlayerInfo) {}
+	virtual void SnapPlayerInfo6(int SnappingClient, CPlayer *pPlayer, CNetObj_PlayerInfo *pPlayerInfo) {}
 
 	/*
 		Function: SnapFlagCarrierRed
@@ -1180,6 +1629,7 @@ public:
 	virtual void SnapDDNetPlayer(int SnappingClient, CPlayer *pPlayer, CNetObj_DDNetPlayer *pDDNetPlayer) {}
 	virtual int SnapRoundStartTick(int SnappingClient);
 	virtual int SnapTimeLimit(int SnappingClient);
+	virtual void SnapGameInfoEx(int SnappingClient, CNetObj_GameInfoEx *pGameInfoEx) {}
 
 	/*
 		Function: GetCarriedFlag
@@ -1367,6 +1817,7 @@ public:
 	// but the actual implementation is in CGameControllerBasePvp::IsGrenadeGameType()
 	virtual bool IsGrenadeGameType() const { return true; }
 	virtual bool IsFngGameType() const { return false; }
+	virtual bool IsTrainFngGameType() const { return false; }
 	virtual bool IsZcatchGameType() const { return false; }
 	bool IsVanillaGameType() const { return m_IsVanillaGameType; }
 
@@ -1581,8 +2032,6 @@ public:
 	int m_GameStartTick;
 	int m_aTeamscore[protocol7::NUM_TEAMS];
 
-	void EndRound() { SetGameState(IGS_END_ROUND, TIMER_END); }
-
 	float CalcKillDeathRatio(int Kills, int Deaths) const;
 
 	// Get current stats as json for one player
@@ -1605,6 +2054,9 @@ public:
 	void PublishRoundEndStatsStrHttp(const char *pStr);
 	bool PublishRoundEndStats(bool LogStats);
 	void SendRoundTopMessage(int ClientId);
+
+	bool m_StatsPublishRequested = false;
+	int m_LastStatsPublishTick = 0;
 
 	enum
 	{
@@ -1665,7 +2117,6 @@ public:
 	// depends on the base pvp controller to tick
 	int m_TicksUntilShutdown = 0;
 
-	int GameFlags() const { return m_GameFlags; }
 	void CheckGameInfo();
 	bool IsFriendlyFire(int ClientId1, int ClientId2) const;
 
@@ -1679,7 +2130,14 @@ public:
 	// only used in ctf gametypes
 	class CFlag *m_apFlags[NUM_FLAGS];
 
-	CSqlStats *m_pSqlStats = nullptr;
+	CDbInsta *m_pInstaDatabase = nullptr;
+
+	// the ddnet-insta database connection for stats
+	// which is different than ddnet's database connection
+	// for ranks and points
+	CDbInsta *Db() { return m_pInstaDatabase; }
+
+	class CExtraAccountTableController *m_pExtraAccountTableController = nullptr;
 	const char *m_pStatsTable = "";
 	const char *StatsTable() const { return m_pStatsTable; }
 

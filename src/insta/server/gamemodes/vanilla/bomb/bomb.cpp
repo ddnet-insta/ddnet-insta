@@ -29,11 +29,12 @@ CGameControllerBomb::CGameControllerBomb(class CGameContext *pGameServer) :
 	m_WinType = WIN_BY_SURVIVAL;
 	m_GameFlags = 0;
 	m_DefaultWeapon = WEAPON_HAMMER;
+	m_IsVanillaGameType = true;
 	m_pDeadSpecController = new CDeadSpecController(this, pGameServer);
 	m_pStatsTable = "bomb";
 	m_pExtraColumns = new CBombColumns();
-	m_pSqlStats->SetExtraColumns(m_pExtraColumns);
-	m_pSqlStats->CreateTable(m_pStatsTable);
+	Db()->Stats()->SetExtraColumns(m_pExtraColumns);
+	Db()->Stats()->CreateTable(m_pStatsTable);
 }
 
 CGameControllerBomb::~CGameControllerBomb() = default;

@@ -1,7 +1,10 @@
 #include "insta_core.h"
 
+#include <base/dbg.h>
+#include <base/io.h>
 #include <base/log.h>
-#include <base/system.h>
+#include <base/net.h>
+#include <base/time.h>
 
 #include <engine/console.h>
 #include <engine/server/server.h>
@@ -24,11 +27,13 @@
 #include <game/version.h>
 
 #include <insta/server/antibob.h>
+#include <insta/server/db/insta.h>
 #include <insta/server/entities/flag.h>
 #include <insta/server/entities/text/laser.h>
 #include <insta/server/entities/text/projectile.h>
 #include <insta/server/enums.h>
 #include <insta/server/ip_storage.h>
+#include <insta/server/structs.h>
 #include <insta/server/version.h>
 
 #include <optional>
@@ -40,6 +45,7 @@ CGameControllerInstaCore::CGameControllerInstaCore(class CGameContext *pGameServ
 
 	UpdateSpawnWeapons(true, true);
 	m_vFrozenQuitters.clear();
+	m_vIpRatelimits.clear();
 	g_AntibobContext.m_pConsole = Console();
 
 	m_vMysteryRounds.clear();
@@ -62,32 +68,41 @@ CGameControllerInstaCore::CGameControllerInstaCore(class CGameContext *pGameServ
 	// set the stats table to the gametype name in all lowercase
 	// if you want to track stats in a sql database for that gametype
 	m_pStatsTable = "";
-	m_pSqlStats = new CSqlStats(GameServer(), ((CServer *)Server())->DbPool());
+	m_pInstaDatabase = new CDbInsta(GameServer(), ((CServer *)Server())->DbPool());
 	m_pExtraColumns = nullptr;
-	m_pSqlStats->SetExtraColumns(m_pExtraColumns);
+	Db()->Stats()->SetExtraColumns(m_pExtraColumns);
 }
 
 CGameControllerInstaCore::~CGameControllerInstaCore()
 {
 	log_info("ddnet-insta", "shutting down insta core ...");
-	delete m_pDeadSpecController;
-	m_pDeadSpecController = nullptr;
+	if(m_pDeadSpecController)
+	{
+		delete m_pDeadSpecController;
+		m_pDeadSpecController = nullptr;
+	}
 
 	// TODO: we have to make sure to block all operations and save everything if sv_gametype is switched
 	//       there should be no data loss no matter in which state and how often the controller is recreated
 	//
 	//       this also has to save player sprees that were not ended yet!
 	dbg_msg("ddnet-insta", "cleaning up database connection ...");
-	if(m_pSqlStats)
+	if(Db()->Stats())
 	{
-		delete m_pSqlStats;
-		m_pSqlStats = nullptr;
+		delete m_pInstaDatabase;
+		m_pInstaDatabase = nullptr;
 	}
 
 	if(m_pExtraColumns)
 	{
 		delete m_pExtraColumns;
 		m_pExtraColumns = nullptr;
+	}
+
+	if(m_pExtraAccountTableController)
+	{
+		delete m_pExtraAccountTableController;
+		m_pExtraAccountTableController = nullptr;
 	}
 }
 
@@ -118,6 +133,21 @@ void CGameControllerInstaCore::SendChatSpectators(const char *pMessage, int Flag
 	}
 }
 
+void CGameControllerInstaCore::OnInfoChatCmd(IConsole::IResult *pResult, void *pUserData)
+{
+	log_info("chatresp", "DDNet-insta " DDNET_INSTA_VERSIONSTR " by ChillerDragon");
+	log_info("chatresp", "https://github.com/ddnet-insta/ddnet-insta/");
+	log_info("chatresp", "built on: " DDNET_INSTA_BUILD_DATE);
+	if(GIT_SHORTREV_HASH)
+	{
+		char aBuf[64];
+		str_format(aBuf, sizeof(aBuf), "Git revision hash: %s", GIT_SHORTREV_HASH);
+		log_info("chatresp", "%s", aBuf);
+	}
+	log_info("chatresp", "based on: DDraceNetwork " GAME_VERSION);
+	log_info("chatresp", "For more info: /cmdlist");
+}
+
 void CGameControllerInstaCore::OnCreditsChatCmd(IConsole::IResult *pResult, void *pUserData)
 {
 	// fallback to project wide credits
@@ -142,6 +172,17 @@ bool CGameControllerInstaCore::OnTeamChatCmd(IConsole::IResult *pResult)
 	return CGameControllerDDNet::OnTeamChatCmd(pResult);
 }
 
+void CGameControllerInstaCore::OnKillChatCmd(IConsole::IResult *pResult, void *pUserData)
+{
+	if(!g_Config.m_SvAllowSelfkill)
+	{
+		log_info("chatresp", "Self kill is disabled");
+		return;
+	}
+
+	IGameController::OnKillChatCmd(pResult, pUserData);
+}
+
 void CGameControllerInstaCore::OnReset()
 {
 	CGameControllerDDNet::OnReset();
@@ -156,8 +197,37 @@ void CGameControllerInstaCore::OnReset()
 	}
 }
 
-void CGameControllerInstaCore::OnInit()
+void CGameControllerInstaCore::OnInit(bool ServerStart)
 {
+	if(ServerStart)
+	{
+		GameServer()->m_ServerPortOnLaunch = g_Config.m_SvPort;
+	}
+
+	CheckAccountsConfig(); // can activate sv_accounts
+
+	if(g_Config.m_SvAccounts)
+	{
+		CreateAccountsTable();
+
+		dbg_assert(g_Config.m_SvPort != 0, "sv_port can not be 0 when sv_accounts is on! Otherwise wrong accounts get logged out");
+		dbg_assert(GameServer()->GetHostname(nullptr, 0), "sv_hostname can not be empty when sv_accounts is on! Otherwise wrong accounts get logged out");
+
+		if(ServerStart)
+		{
+			// cleanup stale accounts
+			Db()->Accounts()->LogoutAllOnCurrentServer();
+
+			// this should do nothing because it only affects in game
+			// accounts which there should be none on server start
+			// this is just here to make sure that
+			// we never have in game accounts logged in
+			// while logged_in is 0 in the db
+			// if this branch gets executed somehow later in the
+			// lifetime of the server because of some bug
+			LogoutAllAccounts();
+		}
+	}
 }
 
 void CGameControllerInstaCore::OnPlayerConnect(CPlayer *pPlayer)
@@ -188,8 +258,21 @@ void CGameControllerInstaCore::OnPlayerConnect(CPlayer *pPlayer)
 		pPlayer->m_VerifiedForChat = true;
 	}
 
+	pPlayer->m_DisplayName.SetWantedName(Server()->ClientName(ClientId));
+	const char *pWantedName = pPlayer->m_DisplayName.WantedName();
+	pPlayer->m_DisplayName.SetLastBroadcastedName(pWantedName);
+
+	if(g_Config.m_SvClaimableNames)
+	{
+		if(!Db()->Accounts()->CheckNameClaimed(ClientId, pWantedName))
+			log_error("ddnet-insta", "failed to lookup name");
+
+		// sets (..) prefix for now
+		Server()->SetClientName(ClientId, pPlayer->m_DisplayName.DisplayName());
+	}
+
 	RestoreFreezeStateOnRejoin(pPlayer);
-	PrintConnect(pPlayer, Server()->ClientName(pPlayer->GetCid()));
+	PrintConnect(pPlayer, pWantedName);
 	if(!Server()->ClientPrevIngame(ClientId))
 	{
 		PrintModWelcome(pPlayer);
@@ -252,6 +335,12 @@ void CGameControllerInstaCore::InstaCoreDisconnect(CPlayer *pPlayer, const char 
 		m_pDeadSpecController->OnPlayerDisconnect(pPlayer);
 	m_InvalidateConnectedIpsCache = true;
 
+	if(pPlayer->m_pTrainSave)
+	{
+		delete pPlayer->m_pTrainSave;
+		pPlayer->m_pTrainSave = nullptr;
+	}
+
 	while(true)
 	{
 		if(!g_Config.m_SvPunishFreezeDisconnect)
@@ -281,11 +370,19 @@ void CGameControllerInstaCore::InstaCoreDisconnect(CPlayer *pPlayer, const char 
 
 	if(GameState() != IGS_END_ROUND)
 		SaveStatsOnDisconnect(pPlayer);
+
+	char aBuf[512] = "Logged out of account (disconnect)";
+	if(pReason && pReason[0])
+		str_format(aBuf, sizeof(aBuf), "Logged out of account (disconnect (%s))", pReason);
+	LogoutAccount(pPlayer, aBuf, true);
 }
 
 void CGameControllerInstaCore::PrintDisconnect(CPlayer *pPlayer, const char *pReason)
 {
 	int ClientId = pPlayer->GetCid();
+	if(Server()->IsDebugDummy(ClientId))
+		return;
+
 	if(Server()->ClientIngame(ClientId))
 	{
 		char aBuf[512];
@@ -306,6 +403,9 @@ void CGameControllerInstaCore::PrintDisconnect(CPlayer *pPlayer, const char *pRe
 void CGameControllerInstaCore::PrintConnect(CPlayer *pPlayer, const char *pName)
 {
 	int ClientId = pPlayer->GetCid();
+	if(Server()->IsDebugDummy(ClientId))
+		return;
+
 	if(!Server()->ClientPrevIngame(ClientId))
 	{
 		char aBuf[512];
@@ -404,7 +504,7 @@ void CGameControllerInstaCore::FlagTick()
 			int Num = GameServer()->m_World.FindEntities(pFlag->GetPos(), CFlag::ms_PhysSize, (CEntity **)apCloseCCharacters, MAX_CLIENTS, CGameWorld::ENTTYPE_CHARACTER);
 			for(int i = 0; i < Num; i++)
 			{
-				if(!apCloseCCharacters[i]->IsAlive() || apCloseCCharacters[i]->GetPlayer()->GetTeam() == TEAM_SPECTATORS || GameServer()->Collision()->IntersectLine(pFlag->GetPos(), apCloseCCharacters[i]->GetPos(), NULL, NULL))
+				if(!apCloseCCharacters[i]->IsAlive() || apCloseCCharacters[i]->GetPlayer()->GetTeam() == TEAM_SPECTATORS || GameServer()->Collision()->IntersectLine(pFlag->GetPos(), apCloseCCharacters[i]->GetPos(), nullptr, nullptr))
 					continue;
 
 				// only allow flag grabs in team 0
@@ -487,19 +587,20 @@ void CGameControllerInstaCore::OnFlagGrab(CFlag *pFlag)
 {
 	if(!pFlag)
 		return;
-	if(!pFlag->IsAtStand())
-		return;
 	if(!pFlag->GetCarrier())
 		return;
-
 	CPlayer *pPlayer = pFlag->GetCarrier()->GetPlayer();
-	if(IsStatTrack())
-		pPlayer->m_Stats.m_FlagGrabs++;
-
-	log_info("game", "flag_grab player='%d:%s' team=%d",
+	log_info("game", "flag_grab at_stand=%d player='%d:%s' team=%d",
+		pFlag->IsAtStand(),
 		pPlayer->GetCid(),
 		Server()->ClientName(pFlag->GetCarrier()->GetPlayer()->GetCid()),
 		pPlayer->GetTeam());
+	if(!pFlag->IsAtStand())
+		return;
+
+	if(IsStatTrack())
+		pPlayer->m_Stats.m_FlagGrabs++;
+
 	GameServer()->SendGameMsg(protocol7::GAMEMSG_CTF_GRAB, pFlag->m_Team, -1);
 }
 
@@ -520,13 +621,31 @@ void CGameControllerInstaCore::OnFlagCapture(CFlag *pFlag, float Time, int TimeT
 		bool Grenade = IsGrenadeGameType();
 
 		char aTimestamp[TIMESTAMP_STR_LENGTH];
-		str_timestamp_format(aTimestamp, sizeof(aTimestamp), FORMAT_SPACE); // 2019-04-02 19:41:58
+		str_timestamp_format(aTimestamp, sizeof(aTimestamp), TimestampFormat::SPACE); // 2019-04-02 19:41:58
 
-		m_pSqlStats->SaveFastcap(ClientId, TimeTicks, aTimestamp, Grenade, IsStatTrack());
+		Db()->Stats()->SaveFastcap(ClientId, TimeTicks, aTimestamp, Grenade, IsStatTrack());
 	}
 
 	if(IsStatTrack())
 		pPlayer->m_Stats.m_FlagCaptures++;
+}
+
+int CGameControllerInstaCore::CreateTee(const char *pName)
+{
+	int ClientId = Server()->CreateTee(pName);
+	if(ClientId < 0 || ClientId >= MAX_CLIENTS)
+		return -1;
+	CPlayer *pPlayer = GameServer()->m_apPlayers[ClientId];
+	if(!pPlayer)
+		return -1;
+
+	pPlayer->SetAfk(false);
+	return ClientId;
+}
+
+void CGameControllerInstaCore::DropTee(int ClientId)
+{
+	Server()->DropTee(ClientId);
 }
 
 void CGameControllerInstaCore::OnCharacterSpawn(class CCharacter *pChr)
@@ -542,22 +661,22 @@ void CGameControllerInstaCore::OnCharacterSpawn(class CCharacter *pChr)
 
 	pPlayer->UpdateLastToucher(-1, -1);
 
+	if(g_Config.m_SvFreezeOnSpawn)
+		pPlayer->FreezeOnSpawn(g_Config.m_SvFreezeOnSpawn);
+
 	if(pPlayer->m_IpStorage.has_value() && pPlayer->m_IpStorage.value().DeepUntilTick() > Server()->Tick())
 	{
 		pChr->SetDeepFrozen(true);
 	}
-	else if(pPlayer->m_FreezeOnSpawn)
+	else if(pPlayer->m_FreezeOnSpawn.has_value())
 	{
-		pChr->Freeze(pPlayer->m_FreezeOnSpawn);
-		pPlayer->m_FreezeOnSpawn = 0;
-
-		char aBuf[512];
-		str_format(
-			aBuf,
-			sizeof(aBuf),
-			"'%s' spawned frozen because he quit while being frozen",
-			Server()->ClientName(pPlayer->GetCid()));
-		SendChat(-1, TEAM_ALL, aBuf);
+		const CFreezeOnSpawn *pFreeze = &pPlayer->m_FreezeOnSpawn.value();
+		pChr->Freeze(pFreeze->Seconds());
+		if(pFreeze->PublicChatMessage()[0])
+			SendChat(-1, TEAM_ALL, pFreeze->PublicChatMessage());
+		if(pFreeze->DirectChatMessage()[0])
+			SendChatTarget(pPlayer->GetCid(), pFreeze->DirectChatMessage());
+		pPlayer->m_FreezeOnSpawn = std::nullopt;
 	}
 }
 
@@ -565,8 +684,20 @@ int CGameControllerInstaCore::OnCharacterDeath(class CCharacter *pVictim, class 
 {
 	CGameControllerDDNet::OnCharacterDeath(pVictim, pKiller, Weapon);
 
-	if(pVictim->HasRainbow())
-		pVictim->Rainbow(false);
+	CPlayer *pPlayer = pVictim->GetPlayer();
+	if(pPlayer && pPlayer->m_pTrainSave)
+	{
+		pPlayer->m_DeathsPerSeconds++;
+		if(g_Config.m_SvDeathrateThreshold > 0 && pPlayer->m_DeathsPerSeconds > g_Config.m_SvDeathrateThreshold)
+		{
+			log_info("game", "High death rate: %d/sec, id: %d, limit: %d", pPlayer->m_DeathsPerSeconds, pPlayer->GetCid(), g_Config.m_SvDeathrateThreshold);
+			delete pPlayer->m_pTrainSave;
+			pPlayer->m_pTrainSave = nullptr;
+		}
+	}
+
+	if(pPlayer && pPlayer->HasRainbow())
+		pPlayer->Rainbow(false);
 
 	// this is the vanilla base default respawn delay
 	// it can not be configured
@@ -594,6 +725,20 @@ void CGameControllerInstaCore::Tick()
 {
 	CGameControllerDDNet::Tick();
 	GameServer()->m_IpStorageController.OnTick(Server()->Tick());
+
+	if(g_Config.m_SvPublishLiveStats && m_StatsPublishRequested)
+	{
+		int Seconds = (Server()->Tick() - m_LastStatsPublishTick) / Server()->TickSpeed();
+		// a bit of ratelimiting to not resend too often
+		// stats could change multiple times per tick
+		// and the publish can build a big json that
+		// gets sent over the network
+		if(Seconds > g_Config.m_SvLiveStatsInterval)
+		{
+			PublishRoundEndStats(false);
+			m_StatsPublishRequested = false;
+		}
+	}
 
 	if(m_TicksUntilShutdown)
 	{
@@ -631,7 +776,7 @@ void CGameControllerInstaCore::Tick()
 					Msg.m_aSkinPartColors[p] = TeeInfo.m_aSkinPartColors[p];
 					Msg.m_aUseCustomColors[p] = TeeInfo.m_aUseCustomColors[p];
 				}
-				bool NetworkClip = pPlayer->GetCharacter()->HasRainbow();
+				bool NetworkClip = pPlayer->HasRainbow();
 				SendSkinChangeToAllSixup(&Msg, pPlayer, NetworkClip);
 			}
 		}
@@ -645,6 +790,32 @@ void CGameControllerInstaCore::Tick()
 		log_info("ddnet-insta", "all freeze quitter punishments expired. cleaning up ...");
 		m_vFrozenQuitters.clear();
 	}
+
+	// holy fuck c++
+	// iterates all pending rcon cmd sql worker thread results
+	// should be max one per player and all completed ones get processed
+	// here and then deleted from the vector
+	GameServer()->m_vAccountRconCmdQueryResults.erase(
+		std::remove_if(
+			GameServer()->m_vAccountRconCmdQueryResults.begin(),
+			GameServer()->m_vAccountRconCmdQueryResults.end(),
+			[this](std::shared_ptr<CAccountRconCmdResult> pResult) {
+				// this should not be null ever anyways?
+				if(!pResult)
+					return true;
+				if(!pResult->m_Completed)
+					return false;
+
+				ProcessAccountRconCmdResult(*pResult);
+				pResult = nullptr;
+				return true;
+			}),
+		GameServer()->m_vAccountRconCmdQueryResults.end());
+
+	// only check expires every second not every tick
+	// to avoid wasting clock cycles
+	if(Server()->Tick() % Server()->TickSpeed() == 0)
+		CIpRatelimit::CheckExpireTick(m_vIpRatelimits, Server()->Tick());
 }
 
 bool CGameControllerInstaCore::OnVoteNetMessage(const CNetMsg_Cl_Vote *pMsg, int ClientId)
@@ -684,6 +855,15 @@ bool CGameControllerInstaCore::OnSetTeamNetMessage(const CNetMsg_Cl_SetTeam *pMs
 	if(!pPlayer)
 		return false;
 	if(pPlayer->GetTeam() == pMsg->m_Team)
+		return false;
+	// https://github.com/ddnet-insta/ddnet-insta/issues/640
+	// could also make the assert in ddnet-insta less strict
+	// or print a error message here
+	// but i think this is fine
+	// problem is that pMsg->m_Team is unsanitized user input
+	// and we want to call GetTeamName() in a bunch of places
+	// which would hit an assert
+	if(!IsValidTeam(pMsg->m_Team))
 		return false;
 
 	int Team = pMsg->m_Team;
@@ -857,6 +1037,13 @@ bool CGameControllerInstaCore::CanSelfkill(CPlayer *pPlayer, char *pErrorReason,
 {
 	CCharacter *pChr = pPlayer->GetCharacter();
 	bool IsFrozen = pChr && pChr->m_FreezeTime;
+
+	if(!g_Config.m_SvAllowSelfkill)
+	{
+		if(pErrorReason)
+			str_copy(pErrorReason, "Self kill is disabled", ErrorReasonSize);
+		return false;
+	}
 
 	if(IsFrozen && !CanSelfkillWhileFrozen(pPlayer))
 	{
@@ -1082,37 +1269,84 @@ bool CGameControllerInstaCore::OnSkinChange7(protocol7::CNetMsg_Cl_SkinChange *p
 	CPlayer *pPlayer = GameServer()->m_apPlayers[ClientId];
 
 	// parse 0.7 info
-	pPlayer->m_TeeInfos = CTeeInfo(pMsg->m_apSkinPartNames, pMsg->m_aUseCustomColors, pMsg->m_aSkinPartColors);
-	pPlayer->m_TeeInfos.FromSixup();
+	CTeeInfo TeeInfo = CTeeInfo(pMsg->m_apSkinPartNames, pMsg->m_aUseCustomColors, pMsg->m_aSkinPartColors);
+	TeeInfo.FromSixup();
 
 	// store user request
-	pPlayer->m_SkinInfoManager.SetUserChoice(pPlayer->m_TeeInfos);
+	pPlayer->m_SkinInfoManager.SetUserChoice(TeeInfo);
 
 	// enforce server set info
-	pPlayer->m_TeeInfos = pPlayer->m_SkinInfoManager.TeeInfo();
+	pPlayer->SetTeeInfos(pPlayer->m_SkinInfoManager.TeeInfo());
 
-	protocol7::CNetMsg_Sv_SkinChange Msg;
-	Msg.m_ClientId = ClientId;
-	for(int p = 0; p < protocol7::NUM_SKINPARTS; p++)
-	{
-		Msg.m_apSkinPartNames[p] = pPlayer->m_TeeInfos.m_aaSkinPartNames[p];
-		Msg.m_aSkinPartColors[p] = pPlayer->m_TeeInfos.m_aSkinPartColors[p];
-		Msg.m_aUseCustomColors[p] = pPlayer->m_TeeInfos.m_aUseCustomColors[p];
-	}
-
-	Server()->SendPackMsg(&Msg, MSGFLAG_VITAL | MSGFLAG_NORECORD, -1);
+	GameServer()->SendSkinChange7(ClientId);
 	return true;
 }
 
 void CGameControllerInstaCore::OnClientDataPersist(CPlayer *pPlayer, CGameContext::CPersistentClientData *pData)
 {
+	str_copy(pData->m_Insta.m_aGameType, m_pGameType);
+	pData->m_Insta.m_Addr = *Server()->ClientAddr(pPlayer->GetCid());
 	pData->m_Insta.m_SessionStats = pPlayer->m_SessionStats;
 	pData->m_Insta.m_SessionStats.Merge(&pPlayer->m_Stats);
+	pData->m_Insta.m_Account = pPlayer->m_Account;
+	pData->m_Insta.m_FirstJoinTime = pPlayer->m_FirstJoinTime;
+	pData->m_Insta.m_DisplayName = pPlayer->m_DisplayName;
 }
 
 void CGameControllerInstaCore::OnClientDataRestore(CPlayer *pPlayer, const CGameContext::CPersistentClientData *pData)
 {
+	// we can not load any data if the previous controller was pure ddnet which
+	// persisted no data at all
+	//
+	// https://github.com/ddnet-insta/ddnet-insta/issues/669
+	if(pData->m_Insta.m_aGameType[0] == '\0')
+		return;
+	if(str_comp(pData->m_Insta.m_aGameType, m_pGameType))
+	{
+		// instead of doing a useless warning log that will never be printed here
+		// we can try to whitelist compatible gametypes somehow
+		// so that adding a new gametype will always print this
+		//
+		// but also that is a bit weird. Actually this should be printed
+		// as soon as the controller did override the persist or restore method.
+		// Not sure if that is technically possible.
+		if(g_Config.m_Debug)
+		{
+			log_warn(
+				"ddnet-insta",
+				"warning data persisted by '%s' is now loaded by '%s'",
+				pData->m_Insta.m_aGameType,
+				m_pGameType);
+		}
+	}
+	// https://github.com/ddnet-insta/ddnet-insta/issues/192
+	// https://github.com/ddnet-insta/ddnet-insta/pull/264#issuecomment-2647909642
+	//
+	// the correctness of loading the matching data for the correct player is
+	// a upstream responsibility not ours. But ddnet does not store critical data there.
+	// We do! This could mess with stats and even with account security if it breaks.
+	// So in that edge case even if caused upstream we want to be alerted here.
+	//
+	// Initially I tried to use unique client ids but they get reset on reload so they do not match.
+	// I did notice that ip and port is not supposed to change during a reload.
+	// I hope this ip check would not be affected by the potential bug. Ideally this would be
+	// checked a bit later than on load to make sure there is no order issue on the call site in the server
+	// which would still leave old persistent data together with a wrong address when the load happens.
+	bool SameAddr = net_addr_comp(&pData->m_Insta.m_Addr, Server()->ClientAddr(pPlayer->GetCid())) == 0;
+	if(!SameAddr)
+	{
+		char aExpectedAddr[512];
+		net_addr_str(&pData->m_Insta.m_Addr, aExpectedAddr, sizeof(aExpectedAddr), true);
+		dbg_assert_failed(
+			"player with ip %s tried to load persistent data for ip %s",
+			Server()->ClientAddrString(pPlayer->GetCid(), true),
+			aExpectedAddr);
+	}
+
 	pPlayer->m_SessionStats = pData->m_Insta.m_SessionStats;
+	pPlayer->m_Account = pData->m_Insta.m_Account;
+	pPlayer->m_FirstJoinTime = pData->m_Insta.m_FirstJoinTime;
+	pPlayer->m_DisplayName = pData->m_Insta.m_DisplayName;
 }
 
 void CGameControllerInstaCore::OnDataPersist(CGameContext::CPersistentData *pData)
@@ -1122,6 +1356,31 @@ void CGameControllerInstaCore::OnDataPersist(CGameContext::CPersistentData *pDat
 
 void CGameControllerInstaCore::OnDataRestore(const CGameContext::CPersistentData *pData)
 {
+	// we can not load any data if the previous controller was pure ddnet which
+	// persisted no data at all
+	//
+	// https://github.com/ddnet-insta/ddnet-insta/issues/669
+	if(pData->m_Insta.m_aGameType[0] == '\0')
+		return;
+	if(str_comp(pData->m_Insta.m_aGameType, m_pGameType))
+	{
+		// instead of doing a useless warning log that will never be printed here
+		// we can try to whitelist compatible gametypes somehow
+		// so that adding a new gametype will always print this
+		//
+		// but also that is a bit weird. Actually this should be printed
+		// as soon as the controller did override the persist or restore method.
+		// Not sure if that is technically possible.
+		if(g_Config.m_Debug)
+		{
+			log_warn(
+				"ddnet-insta",
+				"warning data persisted by '%s' is now loaded by '%s'",
+				pData->m_Insta.m_aGameType,
+				m_pGameType);
+		}
+	}
+
 	str_copy(GameServer()->m_aGameType, pData->m_Insta.m_aGameType);
 }
 
@@ -1148,6 +1407,13 @@ void CGameControllerInstaCore::InitPlayer(CPlayer *pPlayer)
 	pPlayer->m_DisplayScore = GameServer()->m_DisplayScore;
 	pPlayer->m_JoinTime = time_get();
 
+	pPlayer->m_DeathsPerSeconds = 0;
+	pPlayer->m_pTrainSave = nullptr;
+
+	// might be loaded from persistent data on map change
+	if(!pPlayer->m_FirstJoinTime)
+		pPlayer->m_FirstJoinTime = time_get();
+
 	RoundInitPlayer(pPlayer);
 }
 
@@ -1170,33 +1436,32 @@ void CGameControllerInstaCore::Snap(int SnappingClient)
 	{
 		if(Server()->IsSixup(SnappingClient))
 		{
-			protocol7::CNetObj_GameDataFlag *pGameDataObj = Server()->SnapNewItem<protocol7::CNetObj_GameDataFlag>(0);
-			if(!pGameDataObj)
-				return;
+			protocol7::CNetObj_GameDataFlag GameData = {};
+			GameData.m_FlagCarrierRed = SnapFlagCarrierRed(SnappingClient);
+			GameData.m_FlagCarrierBlue = SnapFlagCarrierBlue(SnappingClient);
+			Server()->SnapNewItem(0, GameData);
 
-			pGameDataObj->m_FlagCarrierRed = SnapFlagCarrierRed(SnappingClient);
-			pGameDataObj->m_FlagCarrierBlue = SnapFlagCarrierBlue(SnappingClient);
-
-			protocol7::CNetObj_GameDataTeam *pGameDataTeam = Server()->SnapNewItem<protocol7::CNetObj_GameDataTeam>(0);
-			if(!pGameDataTeam)
-				return;
-
-			pGameDataTeam->m_TeamscoreRed = SnapTeamscoreRed(SnappingClient);
-			pGameDataTeam->m_TeamscoreBlue = SnapTeamscoreBlue(SnappingClient);
+			protocol7::CNetObj_GameDataTeam GameDataTeam = {};
+			GameDataTeam.m_TeamscoreRed = SnapTeamscoreRed(SnappingClient);
+			GameDataTeam.m_TeamscoreBlue = SnapTeamscoreBlue(SnappingClient);
+			Server()->SnapNewItem(0, GameDataTeam);
 		}
 		else
 		{
-			CNetObj_GameData *pGameDataObj = Server()->SnapNewItem<CNetObj_GameData>(0);
-			if(!pGameDataObj)
-				return;
-
-			pGameDataObj->m_FlagCarrierRed = SnapFlagCarrierRed(SnappingClient);
-			pGameDataObj->m_FlagCarrierBlue = SnapFlagCarrierBlue(SnappingClient);
-
-			pGameDataObj->m_TeamscoreRed = SnapTeamscoreRed(SnappingClient);
-			pGameDataObj->m_TeamscoreBlue = SnapTeamscoreBlue(SnappingClient);
+			CNetObj_GameData GameData = {};
+			GameData.m_FlagCarrierRed = SnapFlagCarrierRed(SnappingClient);
+			GameData.m_FlagCarrierBlue = SnapFlagCarrierBlue(SnappingClient);
+			GameData.m_TeamscoreRed = SnapTeamscoreRed(SnappingClient);
+			GameData.m_TeamscoreBlue = SnapTeamscoreBlue(SnappingClient);
+			Server()->SnapNewItem(0, GameData);
 		}
 	}
+}
+
+void CGameControllerInstaCore::SnapGameInfoEx(int SnappingClient, CNetObj_GameInfoEx *pGameInfoEx)
+{
+	pGameInfoEx->m_Flags = SnapGameInfoExFlags(SnappingClient, pGameInfoEx->m_Flags);
+	pGameInfoEx->m_Flags2 = SnapGameInfoExFlags2(SnappingClient, pGameInfoEx->m_Flags2);
 }
 
 int CGameControllerInstaCore::SnapFlagCarrierRed(int SnappingClient)
@@ -1257,7 +1522,7 @@ int CGameControllerInstaCore::SnapPlayerFlags7(int SnappingClient, CPlayer *pPla
 	return PlayerFlags7;
 }
 
-void CGameControllerInstaCore::SnapPlayer6(int SnappingClient, CPlayer *pPlayer, CNetObj_ClientInfo *pClientInfo, CNetObj_PlayerInfo *pPlayerInfo)
+void CGameControllerInstaCore::SnapClientInfo(int SnappingClient, CPlayer *pPlayer, CNetObj_ClientInfo *pClientInfo)
 {
 	if(!IsGameRunning() &&
 		IsGamePaused() &&
@@ -1296,21 +1561,34 @@ void CGameControllerInstaCore::SnapDDNetPlayer(int SnappingClient, CPlayer *pPla
 		pDDNetPlayer->m_AuthLevel = AUTHED_NO;
 }
 
-bool CGameControllerInstaCore::SendClientInfo7(const protocol7::CNetMsg_Sv_ClientInfo *pClientInfo, int ClientId)
+bool CGameControllerInstaCore::SendClientInfo7(const protocol7::CNetMsg_Sv_ClientInfo *pClientInfo, int RealClientId, int ClientId, int Flags)
 {
 	protocol7::CNetMsg_Sv_ClientInfo Info = *pClientInfo;
-	CPlayer *pPlayer = GetPlayerOrNullptr(Info.m_ClientId);
+	CPlayer *pPlayer = GetPlayerOrNullptr(RealClientId);
 	if(pPlayer)
 		Info.m_Team = GetPlayerTeam(pPlayer, true);
-	Server()->SendPackMsg(&Info, MSGFLAG_VITAL | MSGFLAG_NORECORD, ClientId);
+	// ddnet silences the native 0.7 join and leave messages and sends a chat
+	// message for both 0.6 and 0.7
+	// in ddnet-insta we use the new native join/leave message which 0.7 clients
+	// can localize
+	Info.m_Silent = false;
+	Server()->SendPackMsg(&Info, Flags, ClientId);
 	return true;
 }
 
-bool CGameControllerInstaCore::SendClientDrop7(const protocol7::CNetMsg_Sv_ClientDrop *pMsg, int ClientId)
+bool CGameControllerInstaCore::SendClientDrop7(const protocol7::CNetMsg_Sv_ClientDrop *pMsg, std::optional<int> RealClientId, int ClientId, int Flags)
 {
 	protocol7::CNetMsg_Sv_ClientDrop Msg = *pMsg;
-	// CPlayer *pPlayer = GetPlayerOrNullptr(Msg.m_ClientId);
-	Server()->SendPackMsg(&Msg, MSGFLAG_VITAL | MSGFLAG_NORECORD, ClientId);
+
+	// CPlayer *pPlayer = GetPlayerOrNullptr(RealClientId.value_or(-1));
+
+	// ddnet silences the native 0.7 join and leave messages and sends a chat
+	// message for both 0.6 and 0.7
+	// in ddnet-insta we use the new native join/leave message which 0.7 clients
+	// can localize
+	Msg.m_Silent = false;
+
+	Server()->SendPackMsg(&Msg, Flags, ClientId);
 	return true;
 }
 
@@ -1332,6 +1610,28 @@ bool CGameControllerInstaCore::OnClientPacket(int ClientId, bool Sys, int MsgId,
 		// in that case login and drop the message
 		if(Server()->SixupUsernameAuth(ClientId, pCredentials))
 			return true;
+	}
+	else if(Sys && MsgId == NETMSG_INFO)
+	{
+		const char *pVersion = Unpacker.GetString(CUnpacker::SANITIZE_CC);
+		if(Unpacker.Error())
+			return false;
+		const char *pPassword = Unpacker.GetString(CUnpacker::SANITIZE_CC);
+		if(Unpacker.Error())
+			pPassword = nullptr;
+
+		if(pPassword)
+		{
+			const auto &vPasswords = GameServer()->m_vPasswords;
+			if(std::find(vPasswords.begin(), vPasswords.end(), pPassword) != vPasswords.end())
+			{
+				pPassword = g_Config.m_Password;
+			}
+		}
+
+		CServer *pServer = static_cast<CServer *>(Server());
+		pServer->OnNetMsgInfo(ClientId, pVersion, pPassword);
+		return false;
 	}
 
 	return false;
@@ -1371,6 +1671,18 @@ void CGameControllerInstaCore::OnFreeze(CPlayer *pPlayer)
 
 void CGameControllerInstaCore::OnUnfreeze(CPlayer *pPlayer)
 {
+}
+
+void CGameControllerInstaCore::StartRound()
+{
+	CGameControllerDDNet::StartRound();
+
+	OnRoundStart(); // ddnet-insta
+}
+
+void CGameControllerInstaCore::EndRound()
+{
+	SetGameState(IGS_END_ROUND, TIMER_END);
 }
 
 void CGameControllerInstaCore::OnRoundEnd()
@@ -1421,7 +1733,7 @@ bool CGameControllerInstaCore::OnRaceFinish(CPlayer *pPlayer, int TimeTicks, con
 
 		while((pUrls = str_next_token(pUrls, ",", aUrl, sizeof(aUrl))))
 		{
-			std::shared_ptr<CHttpRequest> pHttp = HttpPost(aUrl, (const unsigned char *)aStats, PayloadSize);
+			std::shared_ptr<IHttpRequest> pHttp = HttpPost(aUrl, (const unsigned char *)aStats, PayloadSize);
 			pHttp->LogProgress(HTTPLOG::FAILURE);
 			pHttp->IpResolve(IPRESOLVE::V4);
 			pHttp->Timeout(CTimeout{4000, 15000, 500, 5});
@@ -1442,7 +1754,7 @@ bool CGameControllerInstaCore::OnRaceStart(int ClientId)
 		if(pPlayer)
 			pPlayer->ResetStats();
 	}
-	return false;
+	return IGameController::OnRaceStart(ClientId);
 }
 
 bool CGameControllerInstaCore::IsPlaying(const CPlayer *pPlayer)
@@ -1456,9 +1768,54 @@ bool CGameControllerInstaCore::IsPlaying(const CPlayer *pPlayer)
 	return CGameControllerDDNet::IsPlaying(pPlayer) || pPlayer->m_IsDead;
 }
 
+bool CGameControllerInstaCore::OnChangeInfoNetMessage(const CNetMsg_Cl_ChangeInfo *pMsg, int ClientId)
+{
+	CPlayer *pPlayer = GameServer()->m_apPlayers[ClientId];
+	if(!pPlayer)
+		return false;
+
+	// ratelimit info changes
+	// if we are still looking up a name
+	if(pPlayer->m_CheckClaimNameQueryResult != nullptr)
+	{
+		log_warn("names", "name change claim lookup ratelimit");
+		return true;
+	}
+
+	if(g_Config.m_SvClaimableNames)
+	{
+		CNetMsg_Cl_ChangeInfo *pEditMsg = const_cast<CNetMsg_Cl_ChangeInfo *>(pMsg);
+
+		// ddnet-insta added claimable names
+		// if a user uses a claimed name without being logged in
+		// to the correct account the server forces a rename
+		// as soon as the user edits skin/clan/name in the menu
+		// the client will attempt resending the name change until it matches
+		// in that case we do want to whitelist this request
+		// to avoid players getting muted without actually spamming the chat
+		if(str_comp(pMsg->m_pName, pPlayer->m_DisplayName.WantedName()) == 0)
+		{
+			// the client requested to the name we already knows he wants
+			// so lets skip the spam protection
+			//
+			// to avoid editing the ddnet code and cause git conflicts
+			// we use a hack and edit the user sent request
+			// so it no longer contains a rename
+			pEditMsg->m_pName = Server()->ClientName(ClientId);
+		}
+	}
+
+	return false;
+}
+
 void CGameControllerInstaCore::OnPlayerTick(class CPlayer *pPlayer)
 {
 	pPlayer->InstagibTick();
+
+	if(Server()->Tick() % Server()->TickSpeed() == 0)
+	{
+		pPlayer->m_DeathsPerSeconds = 0;
+	}
 
 	// Server forced delayed team change
 	if(pPlayer->m_ForceTeam.m_Tick > 0 && Server()->Tick() > pPlayer->m_ForceTeam.m_Tick)
@@ -1635,7 +1992,7 @@ int CGameControllerInstaCore::FreeInGameSlots()
 		}
 
 		int Slots = Server()->MaxClients() - g_Config.m_SvSpectatorSlots;
-		return maximum(0, Slots - Players);
+		return std::max(0, Slots - Players);
 	}
 
 	return IGameController::FreeInGameSlots();
@@ -1659,6 +2016,8 @@ void CGameControllerInstaCore::SendSkinChangeToAllSixup(protocol7::CNetMsg_Sv_Sk
 		if(!Server()->IsSixup(pReceivingPlayer->GetCid()))
 			continue;
 
+		// TODO: this is a flawed attempt at determining who shows up in the bottom right hud
+		//       https://github.com/ddnet-insta/ddnet-insta/issues/633
 		const bool IsTopscorer = !GameServer()->m_pController->IsTeamPlay() && GameServer()->m_pController->HasWinningScore(pPlayer);
 
 		// never clip when in scoreboard or the top scorer
@@ -1823,8 +2182,10 @@ void CGameControllerInstaCore::RestoreFreezeStateOnRejoin(CPlayer *pPlayer)
 	{
 		log_info("ddnet-insta", "a frozen player rejoined removing slot %d (%" PRIzu " left)", Index, m_vFrozenQuitters.size() - 1);
 		m_vFrozenQuitters.erase(m_vFrozenQuitters.begin() + Index);
-
-		pPlayer->m_FreezeOnSpawn = 20;
+		pPlayer->FreezeOnSpawn(
+			20,
+			"'%s' spawned frozen because he quit while being frozen",
+			Server()->ClientName(pPlayer->GetCid()));
 	}
 }
 
@@ -1895,7 +2256,7 @@ void CGameControllerInstaCore::SaveStatsOnRoundEnd(CPlayer *pPlayer)
 			pPlayer->m_Stats.m_Losses++;
 	}
 
-	m_pSqlStats->SaveRoundStats(Server()->ClientName(pPlayer->GetCid()), StatsTable(), &pPlayer->m_Stats);
+	Db()->Stats()->SaveRoundStats(Server()->ClientName(pPlayer->GetCid()), StatsTable(), &pPlayer->m_Stats);
 
 	// instead of doing a db write and read for ALL players
 	// on round end we manually sum up the stats for save servers
@@ -1993,21 +2354,42 @@ void CGameControllerInstaCore::SaveStatsOnDisconnect(CPlayer *pPlayer)
 		pPlayer->m_Stats.m_Losses++;
 
 	dbg_msg("sql", "saving stats of disconnecting player '%s' CountAsLoss=%d (%s)", Server()->ClientName(pPlayer->GetCid()), CountAsLoss, pLossReason);
-	m_pSqlStats->SaveRoundStats(Server()->ClientName(pPlayer->GetCid()), StatsTable(), &pPlayer->m_Stats);
+	Db()->Stats()->SaveRoundStats(Server()->ClientName(pPlayer->GetCid()), StatsTable(), &pPlayer->m_Stats);
 }
 
 void CGameControllerInstaCore::LoadNewPlayerNameData(CPlayer *pPlayer)
 {
 	pPlayer->m_SavedStats.Reset();
-	m_pSqlStats->LoadInstaPlayerData(pPlayer->GetCid(), m_pStatsTable);
+	Db()->Stats()->LoadInstaPlayerData(pPlayer->GetCid(), m_pStatsTable);
 }
 
-void CGameControllerInstaCore::OnLoadedNameStats(const CSqlStatsPlayer *pStats, class CPlayer *pPlayer)
+void CGameControllerInstaCore::OnLoadedNameStats(const CSqlStatsPlayer *pStatsOrNullptr, const char *pName, class CPlayer *pPlayer)
 {
 	if(!pPlayer)
 		return;
+	if(!pStatsOrNullptr)
+	{
+		if(g_Config.m_SvDebugStats)
+		{
+			log_info(
+				"stats",
+				"lookup for cid=%d finished, the name='%s' did not collect any stats yet",
+				pPlayer->GetCid(),
+				pName);
+			if(str_comp(Server()->ClientName(pPlayer->GetCid()), pName))
+			{
+				// we do not really expect this to be hit because the rename
+				// should have cleared out the old pending worker job
+				log_warn(
+					"stats",
+					" warning the current player name '%s' differs from the looked up name",
+					Server()->ClientName(pPlayer->GetCid()));
+			}
+		}
+		return;
+	}
 
-	pPlayer->m_SavedStats = *pStats;
+	pPlayer->m_SavedStats = *pStatsOrNullptr;
 
 	if(g_Config.m_SvDebugStats > 1)
 	{
@@ -2100,7 +2482,7 @@ void CGameControllerInstaCore::ApplyVanillaDamage(int &Dmg, int From, int Weapon
 	if(From == pPlayer->GetCid())
 	{
 		// m_pPlayer only inflicts half damage on self
-		Dmg = maximum(1, Dmg / 2);
+		Dmg = std::max(1, Dmg / 2);
 	}
 
 	pCharacter->m_DamageTaken++;

@@ -4,11 +4,11 @@
 #include "score.h"
 
 #include <base/log.h>
+#include <base/time.h>
 
 #include <engine/shared/config.h>
 #include <engine/shared/protocol.h>
 
-#include <game/mapitems.h>
 #include <game/server/entities/character.h>
 #include <game/server/gamemodes/ddnet.h>
 #include <game/server/teams.h>
@@ -16,46 +16,8 @@
 #include <game/teamscore.h>
 #include <game/version.h>
 
-#include <insta/server/version.h> // ddnet-insta
-
-void CGameContext::ConCredits(IConsole::IResult *pResult, void *pUserData)
-{
-	static constexpr const char *CREDITS[] = {
-		"DDNet is run by the DDNet staff (DDNet.org/staff)",
-		"Great maps and many ideas from the great community",
-		"Help and code by eeeee, HMH, east, CookieMichal, Learath2,",
-		"Savander, laxa, Tobii, BeaR, Wohoo, nuborn, timakro, Shiki,",
-		"trml, Soreu, hi_leute_gll, Lady Saavik, Chairn, heinrich5991,",
-		"swick, oy, necropotame, Ryozuki, Redix, d3fault, marcelherd,",
-		"BannZay, ACTom, SiuFuWong, PathosEthosLogos, TsFreddie,",
-		"Jupeyy, noby, ChillerDragon, ZombieToad, weez15, z6zzz,",
-		"Piepow, QingGo, RafaelFF, sctt, jao, daverck, fokkonaut,",
-		"Bojidar, FallenKN, ardadem, archimede67, sirius1242, Aerll,",
-		"trafilaw, Zwelf, Patiga, Konsti, ElXreno, MikiGamer,",
-		"Fireball, Banana090, axblk, yangfl, Kaffeine, Zodiac,",
-		"c0d3d3v, GiuCcc, Ravie, Robyt3, simpygirl, Tater, Cellegen,",
-		"srdante, Nouaa, Voxel, luk51, Vy0x2, Avolicious, louis,",
-		"Marmare314, hus3h, ArijanJ, tarunsamanta2k20, Possseidon,",
-		"+KZ, Teero, furo, dobrykafe, Moiman, JSaurusRex,",
-		"Steinchen, ewancg, gerdoe-jr, melon, KebsCS, bencie,",
-		"DynamoFox, MilkeeyCat, iMilchshake, SchrodingerZhu,",
-		"catseyenebulous, Rei-Tw, Matodor, Emilcha, art0007i, SollyBunny,",
-		"0xfaulty & others",
-		"Based on DDRace by the DDRace developers,",
-		"which is a mod of Teeworlds by the Teeworlds developers.",
-	};
-	for(const char *pLine : CREDITS)
-		log_info("chatresp", "%s", pLine);
-}
-
 void CGameContext::ConInfo(IConsole::IResult *pResult, void *pUserData)
 {
-	// ddnet-insta start
-	log_info("chatresp", "DDNet-insta " DDNET_INSTA_VERSIONSTR " by ChillerDragon");
-	log_info("chatresp", "https://github.com/ddnet-insta/ddnet-insta/");
-	log_info("chatresp", "built on: " DDNET_INSTA_BUILD_DATE);
-	log_info("chatresp", "based on:");
-	// ddnet-insta end
 	log_info("chatresp", "DDraceNetwork Mod. Version: " GAME_VERSION);
 	if(GIT_SHORTREV_HASH)
 	{
@@ -90,30 +52,29 @@ void CGameContext::ConHelp(IConsole::IResult *pResult, void *pUserData)
 		log_info("chatresp", "/cmdlist will show a list of all chat commands");
 		log_info("chatresp", "/help + any command will show you the help for this command");
 		log_info("chatresp", "Example /help settings will display the help about /settings");
+		return;
+	}
+
+	const char *pArg = pResult->GetString(0);
+	const IConsole::ICommandInfo *pCmdInfo =
+		pSelf->Console()->GetCommandInfo(pArg, CFGFLAG_SERVER | CFGFLAG_CHAT, false);
+	if(pCmdInfo)
+	{
+		if(pCmdInfo->Params())
+		{
+			char aBuf[256];
+			str_format(aBuf, sizeof(aBuf), "Usage: %s %s", pCmdInfo->Name(), pCmdInfo->Params());
+			log_info("chatresp", "%s", aBuf);
+		}
+
+		if(pCmdInfo->Help())
+			log_info("chatresp", "%s", pCmdInfo->Help());
 	}
 	else
 	{
-		const char *pArg = pResult->GetString(0);
-		const IConsole::ICommandInfo *pCmdInfo =
-			pSelf->Console()->GetCommandInfo(pArg, CFGFLAG_SERVER | CFGFLAG_CHAT, false);
-		if(pCmdInfo)
-		{
-			if(pCmdInfo->Params())
-			{
-				char aBuf[256];
-				str_format(aBuf, sizeof(aBuf), "Usage: %s %s", pCmdInfo->Name(), pCmdInfo->Params());
-				log_info("chatresp", "%s", aBuf);
-			}
-
-			if(pCmdInfo->Help())
-				log_info("chatresp", "%s", pCmdInfo->Help());
-		}
-		else
-		{
-			char aBuf[256];
-			str_format(aBuf, sizeof(aBuf), "Unknown command %s", pArg);
-			log_info("chatresp", "%s", aBuf);
-		}
+		char aBuf[256];
+		str_format(aBuf, sizeof(aBuf), "Unknown command %s", pArg);
+		log_info("chatresp", "%s", aBuf);
 	}
 }
 
@@ -126,96 +87,95 @@ void CGameContext::ConSettings(IConsole::IResult *pResult, void *pUserData)
 		log_info("chatresp", "to check a server setting say /settings and setting's name, setting names are:");
 		log_info("chatresp", "teams, cheats, collision, hooking, endlesshooking,");
 		log_info("chatresp", "hitting, oldlaser, timeout, votes, pause and scores");
+		return;
+	}
+
+	const char *pArg = pResult->GetString(0);
+	char aBuf[256];
+	float ColTemp;
+	float HookTemp;
+	pSelf->GlobalTuning()->Get("player_collision", &ColTemp);
+	pSelf->GlobalTuning()->Get("player_hooking", &HookTemp);
+	if(str_comp_nocase(pArg, "teams") == 0)
+	{
+		str_format(aBuf, sizeof(aBuf), "%s %s",
+			g_Config.m_SvTeam == SV_TEAM_ALLOWED ?
+				"Teams are available on this server" :
+			(g_Config.m_SvTeam == SV_TEAM_FORBIDDEN || g_Config.m_SvTeam == SV_TEAM_FORCED_SOLO) ?
+				"Teams are not available on this server" :
+				"You have to be in a team to play on this server", /*g_Config.m_SvTeamStrict ? "and if you die in a team all of you die" : */
+			"and all of your team will die if the team is locked");
+		log_info("chatresp", "%s", aBuf);
+	}
+	else if(str_comp_nocase(pArg, "cheats") == 0)
+	{
+		log_info("chatresp", g_Config.m_SvTestingCommands ?
+					     "Cheats are enabled on this server" :
+					     "Cheats are disabled on this server");
+	}
+	else if(str_comp_nocase(pArg, "collision") == 0)
+	{
+		log_info("chatresp", ColTemp ?
+					     "Players can collide on this server" :
+					     "Players can't collide on this server");
+	}
+	else if(str_comp_nocase(pArg, "hooking") == 0)
+	{
+		log_info("chatresp", HookTemp ?
+					     "Players can hook each other on this server" :
+					     "Players can't hook each other on this server");
+	}
+	else if(str_comp_nocase(pArg, "endlesshooking") == 0)
+	{
+		log_info("chatresp", g_Config.m_SvEndlessDrag ?
+					     "Players hook time is unlimited" :
+					     "Players hook time is limited");
+	}
+	else if(str_comp_nocase(pArg, "hitting") == 0)
+	{
+		log_info("chatresp", g_Config.m_SvHit ?
+					     "Players weapons affect others" :
+					     "Players weapons has no affect on others");
+	}
+	else if(str_comp_nocase(pArg, "oldlaser") == 0)
+	{
+		log_info("chatresp", g_Config.m_SvOldLaser ?
+					     "Lasers can hit you if you shot them and they pull you towards the bounce origin (Like DDRace Beta)" :
+					     "Lasers can't hit you if you shot them, and they pull others towards the shooter");
+	}
+	else if(str_comp_nocase(pArg, "timeout") == 0)
+	{
+		str_format(aBuf, sizeof(aBuf), "The Server Timeout is currently set to %d seconds", g_Config.m_ConnTimeout);
+		log_info("chatresp", "%s", aBuf);
+	}
+	else if(str_comp_nocase(pArg, "votes") == 0)
+	{
+		log_info("chatresp", g_Config.m_SvVoteKick ?
+					     "Players can use Callvote menu tab to kick offenders" :
+					     "Players can't use the Callvote menu tab to kick offenders");
+		if(g_Config.m_SvVoteKick)
+		{
+			str_format(aBuf, sizeof(aBuf),
+				"Players are banned for %d minute(s) if they get voted off", g_Config.m_SvVoteKickBantime);
+
+			log_info("chatresp", "%s", g_Config.m_SvVoteKickBantime ? aBuf : "Players are just kicked and not banned if they get voted off");
+		}
+	}
+	else if(str_comp_nocase(pArg, "pause") == 0)
+	{
+		log_info("chatresp", g_Config.m_SvPauseable ?
+					     "/spec will pause you and your tee will vanish" :
+					     "/spec will pause you but your tee will not vanish");
+	}
+	else if(str_comp_nocase(pArg, "scores") == 0)
+	{
+		log_info("chatresp", g_Config.m_SvHideScore ?
+					     "Scores are private on this server" :
+					     "Scores are public on this server");
 	}
 	else
 	{
-		const char *pArg = pResult->GetString(0);
-		char aBuf[256];
-		float ColTemp;
-		float HookTemp;
-		pSelf->GlobalTuning()->Get("player_collision", &ColTemp);
-		pSelf->GlobalTuning()->Get("player_hooking", &HookTemp);
-		if(str_comp_nocase(pArg, "teams") == 0)
-		{
-			str_format(aBuf, sizeof(aBuf), "%s %s",
-				g_Config.m_SvTeam == SV_TEAM_ALLOWED ?
-					"Teams are available on this server" :
-				(g_Config.m_SvTeam == SV_TEAM_FORBIDDEN || g_Config.m_SvTeam == SV_TEAM_FORCED_SOLO) ?
-					"Teams are not available on this server" :
-					"You have to be in a team to play on this server", /*g_Config.m_SvTeamStrict ? "and if you die in a team all of you die" : */
-				"and all of your team will die if the team is locked");
-			log_info("chatresp", "%s", aBuf);
-		}
-		else if(str_comp_nocase(pArg, "cheats") == 0)
-		{
-			log_info("chatresp", g_Config.m_SvTestingCommands ?
-						     "Cheats are enabled on this server" :
-						     "Cheats are disabled on this server");
-		}
-		else if(str_comp_nocase(pArg, "collision") == 0)
-		{
-			log_info("chatresp", ColTemp ?
-						     "Players can collide on this server" :
-						     "Players can't collide on this server");
-		}
-		else if(str_comp_nocase(pArg, "hooking") == 0)
-		{
-			log_info("chatresp", HookTemp ?
-						     "Players can hook each other on this server" :
-						     "Players can't hook each other on this server");
-		}
-		else if(str_comp_nocase(pArg, "endlesshooking") == 0)
-		{
-			log_info("chatresp", g_Config.m_SvEndlessDrag ?
-						     "Players hook time is unlimited" :
-						     "Players hook time is limited");
-		}
-		else if(str_comp_nocase(pArg, "hitting") == 0)
-		{
-			log_info("chatresp", g_Config.m_SvHit ?
-						     "Players weapons affect others" :
-						     "Players weapons has no affect on others");
-		}
-		else if(str_comp_nocase(pArg, "oldlaser") == 0)
-		{
-			log_info("chatresp", g_Config.m_SvOldLaser ?
-						     "Lasers can hit you if you shot them and they pull you towards the bounce origin (Like DDRace Beta)" :
-						     "Lasers can't hit you if you shot them, and they pull others towards the shooter");
-		}
-		else if(str_comp_nocase(pArg, "timeout") == 0)
-		{
-			str_format(aBuf, sizeof(aBuf), "The Server Timeout is currently set to %d seconds", g_Config.m_ConnTimeout);
-			log_info("chatresp", "%s", aBuf);
-		}
-		else if(str_comp_nocase(pArg, "votes") == 0)
-		{
-			log_info("chatresp", g_Config.m_SvVoteKick ?
-						     "Players can use Callvote menu tab to kick offenders" :
-						     "Players can't use the Callvote menu tab to kick offenders");
-			if(g_Config.m_SvVoteKick)
-			{
-				str_format(aBuf, sizeof(aBuf),
-					"Players are banned for %d minute(s) if they get voted off", g_Config.m_SvVoteKickBantime);
-
-				log_info("chatresp", "%s", g_Config.m_SvVoteKickBantime ? aBuf : "Players are just kicked and not banned if they get voted off");
-			}
-		}
-		else if(str_comp_nocase(pArg, "pause") == 0)
-		{
-			log_info("chatresp", g_Config.m_SvPauseable ?
-						     "/spec will pause you and your tee will vanish" :
-						     "/spec will pause you but your tee will not vanish");
-		}
-		else if(str_comp_nocase(pArg, "scores") == 0)
-		{
-			log_info("chatresp", g_Config.m_SvHideScore ?
-						     "Scores are private on this server" :
-						     "Scores are public on this server");
-		}
-		else
-		{
-			log_info("chatresp", "no matching settings found, type /settings to view them");
-		}
+		log_info("chatresp", "no matching settings found, type /settings to view them");
 	}
 }
 
@@ -578,31 +538,24 @@ void CGameContext::ConTimeout(IConsole::IResult *pResult, void *pUserData)
 
 	const char *pTimeout = pResult->NumArguments() > 0 ? pResult->GetString(0) : pPlayer->m_aTimeoutCode;
 
-	if(!pSelf->Server()->IsSixup(pResult->m_ClientId))
+	for(int i = 0; i < pSelf->Server()->MaxClients(); i++)
 	{
-		for(int i = 0; i < pSelf->Server()->MaxClients(); i++)
+		if(i == pResult->m_ClientId)
+			continue;
+		if(!pSelf->m_apPlayers[i])
+			continue;
+		if(str_comp(pSelf->m_apPlayers[i]->m_aTimeoutCode, pTimeout))
+			continue;
+		if(pSelf->Server()->SetTimedOut(i, pResult->m_ClientId))
 		{
-			if(i == pResult->m_ClientId)
-				continue;
-			if(!pSelf->m_apPlayers[i])
-				continue;
-			if(str_comp(pSelf->m_apPlayers[i]->m_aTimeoutCode, pTimeout))
-				continue;
-			if(pSelf->Server()->SetTimedOut(i, pResult->m_ClientId))
-			{
-				if(pSelf->m_apPlayers[i]->GetCharacter())
-					pSelf->SendTuningParams(i, pSelf->m_apPlayers[i]->GetCharacter()->m_TuneZone);
-				return;
-			}
+			if(pSelf->m_apPlayers[i]->GetCharacter())
+				pSelf->SendTuningParams(i, pSelf->m_apPlayers[i]->GetCharacter()->m_TuneZone);
+			return;
 		}
-	}
-	else
-	{
-		log_info("chatresp", "Your timeout code has been set. 0.7 clients can not reclaim their tees on timeout; however, a 0.6 client can claim your tee ");
 	}
 
 	pSelf->Server()->SetTimeoutProtected(pResult->m_ClientId);
-	str_copy(pPlayer->m_aTimeoutCode, pResult->GetString(0), sizeof(pPlayer->m_aTimeoutCode));
+	str_copy(pPlayer->m_aTimeoutCode, pResult->GetString(0));
 }
 
 void CGameContext::ConPractice(IConsole::IResult *pResult, void *pUserData)
@@ -722,12 +675,13 @@ void CGameContext::ConUnPractice(IConsole::IResult *pResult, void *pUserData)
 		return;
 	}
 
-	if(Teams.Count(Team) > g_Config.m_SvMaxTeamSize && pSelf->m_pController->Teams().TeamLocked(Team))
+	if(Teams.TeamSize(Team) > g_Config.m_SvMaxTeamSize && pSelf->m_pController->Teams().TeamLocked(Team))
 	{
 		log_info("chatresp", "Can't disable practice. This team exceeds the maximum allowed size of %d players for regular team", g_Config.m_SvMaxTeamSize);
 		return;
 	}
 
+	int RespawnTick = pSelf->Server()->Tick() - pSelf->Server()->TickSpeed() * 3 - 2;
 	for(int i = 0; i < MAX_CLIENTS; i++)
 	{
 		if(Teams.m_Core.Team(i) == Team)
@@ -740,6 +694,9 @@ void CGameContext::ConUnPractice(IConsole::IResult *pResult, void *pUserData)
 
 				if(!g_Config.m_SvPauseable && pPlayer2->IsPaused() == -1 * CPlayer::PAUSE_SPEC)
 					pPlayer2->Pause(CPlayer::PAUSE_PAUSED, true);
+
+				pPlayer2->m_DieTick = RespawnTick;
+				pPlayer2->m_PreviousDieTick = RespawnTick;
 			}
 		}
 	}
@@ -751,6 +708,8 @@ void CGameContext::ConUnPractice(IConsole::IResult *pResult, void *pUserData)
 
 	Teams.KillCharacterOrTeam(pResult->m_ClientId, Team);
 	Teams.SetPractice(Team, false);
+	Teams.ResetSwitchers(Team);
+	pPlayer->Respawn(); // set spawn as strong hook
 }
 
 void CGameContext::ConPracticeCmdList(IConsole::IResult *pResult, void *pUserData)
@@ -803,23 +762,18 @@ void CGameContext::ConSwap(IConsole::IResult *pResult, void *pUserData)
 
 	int Team = Teams.m_Core.Team(pResult->m_ClientId);
 
-	if(!Teams.IsValidTeamNumber(Team))
+	if(Team == TEAM_SUPER)
 	{
-		log_info("chatresp", "You aren't in a valid team.");
+		log_info(
+			"chatresp",
+			"Turn off super to use swap feature, which means you can swap positions with each other.");
 		return;
 	}
 
 	int TargetClientId = -1;
 	if(pResult->NumArguments() == 1)
 	{
-		for(int i = 0; i < MAX_CLIENTS; i++)
-		{
-			if(pSelf->m_apPlayers[i] && !str_comp(pName, pSelf->Server()->ClientName(i)))
-			{
-				TargetClientId = i;
-				break;
-			}
-		}
+		TargetClientId = pSelf->FindClientIdByName(pName).value_or(-1);
 	}
 	else
 	{
@@ -916,12 +870,6 @@ void CGameContext::ConCancelSwap(IConsole::IResult *pResult, void *pUserData)
 	CGameTeams &Teams = pSelf->m_pController->Teams();
 
 	int Team = Teams.m_Core.Team(pResult->m_ClientId);
-
-	if(!pSelf->m_pController->Teams().IsValidTeamNumber(Team))
-	{
-		log_info("chatresp", "You aren't in a valid team.");
-		return;
-	}
 
 	bool SwapPending = pPlayer->m_SwapTargetsClientId != -1 && !pSelf->Server()->ClientSlotEmpty(pPlayer->m_SwapTargetsClientId);
 
@@ -1118,7 +1066,7 @@ void CGameContext::AttemptJoinTeam(int ClientId, int Team)
 	}
 
 	char aError[512];
-	if(pPlayer->m_LastDDRaceTeamChange + (int64_t)Server()->TickSpeed() * g_Config.m_SvTeamChangeDelay > Server()->Tick())
+	if(pPlayer->m_LastDDRaceTeamChange.has_value() && pPlayer->m_LastDDRaceTeamChange.value() + (int64_t)Server()->TickSpeed() * g_Config.m_SvTeamChangeDelay > Server()->Tick())
 	{
 		log_info("chatresp", "You can't change teams that fast!");
 	}
@@ -1128,7 +1076,7 @@ void CGameContext::AttemptJoinTeam(int ClientId, int Team)
 					     "This team is locked using /lock. Only members of the team can unlock it using /lock." :
 					     "This team is locked using /lock. Only members of the team can invite you or unlock it using /lock.");
 	}
-	else if(Team != TEAM_FLOCK && m_pController->Teams().Count(Team) >= g_Config.m_SvMaxTeamSize && !m_pController->Teams().TeamFlock(Team) && !m_pController->Teams().IsPractice(Team))
+	else if(Team != TEAM_FLOCK && m_pController->Teams().TeamSize(Team) >= g_Config.m_SvMaxTeamSize && !m_pController->Teams().TeamFlock(Team) && !m_pController->Teams().IsPractice(Team))
 	{
 		char aBuf[512];
 		str_format(aBuf, sizeof(aBuf), "This team already has the maximum allowed size of %d players", g_Config.m_SvMaxTeamSize);
@@ -1143,7 +1091,7 @@ void CGameContext::AttemptJoinTeam(int ClientId, int Team)
 		if(PracticeByDefault())
 		{
 			// joined an empty team
-			if(m_pController->Teams().Count(Team) == 1)
+			if(m_pController->Teams().TeamSize(Team) == 1)
 				m_pController->Teams().SetPractice(Team, true);
 		}
 
@@ -1183,17 +1131,8 @@ void CGameContext::ConInvite(IConsole::IResult *pResult, void *pUserData)
 	int Team = pController->Teams().m_Core.Team(pResult->m_ClientId);
 	if(Team != TEAM_FLOCK && pController->Teams().IsValidTeamNumber(Team))
 	{
-		int Target = -1;
-		for(int i = 0; i < MAX_CLIENTS; i++)
-		{
-			if(!str_comp(pName, pSelf->Server()->ClientName(i)))
-			{
-				Target = i;
-				break;
-			}
-		}
-
-		if(Target < 0)
+		int Target = pSelf->FindClientIdByName(pName).value_or(-1);
+		if(Target == -1)
 		{
 			log_info("chatresp", "Player not found");
 			return;
@@ -1254,7 +1193,7 @@ void CGameContext::ConTeam0Mode(IConsole::IResult *pResult, void *pUserData)
 		return;
 	}
 
-	if(pController->Teams().GetTeamState(Team) != ETeamState::OPEN)
+	if(pController->Teams().GetTeamState(Team) != ETeamState::OPEN || pController->Teams().GetSaving(Team))
 	{
 		pSelf->SendChatTarget(pResult->m_ClientId, "Team mode can't be changed while racing");
 		return;
@@ -1269,7 +1208,7 @@ void CGameContext::ConTeam0Mode(IConsole::IResult *pResult, void *pUserData)
 	char aBuf[512];
 	if(Mode)
 	{
-		if(pController->Teams().Count(Team) > g_Config.m_SvMaxTeamSize)
+		if(pController->Teams().TeamSize(Team) > g_Config.m_SvMaxTeamSize)
 		{
 			str_format(aBuf, sizeof(aBuf), "Can't disable team 0 mode. This team exceeds the maximum allowed size of %d players for regular team", g_Config.m_SvMaxTeamSize);
 			pSelf->SendChatTarget(pResult->m_ClientId, aBuf);
@@ -1308,40 +1247,35 @@ void CGameContext::ConTeam(IConsole::IResult *pResult, void *pUserData)
 	if(!pPlayer)
 		return;
 
-	// ddnet-insta
-	if(pSelf->m_pController->OnTeamChatCmd(pResult))
-		return;
-
 	if(pResult->NumArguments() > 0)
 	{
 		pSelf->AttemptJoinTeam(pResult->m_ClientId, pResult->GetInteger(0));
+		return;
+	}
+
+	char aBuf[512];
+	if(!pPlayer->IsPlaying())
+	{
+		log_info("chatresp", "You can't check your team while you are dead/a spectator.");
 	}
 	else
 	{
-		char aBuf[512];
-		if(!pPlayer->IsPlaying())
+		int TeamSize = 0;
+		const int PlayerTeam = pSelf->GetDDRaceTeam(pResult->m_ClientId);
+
+		// Count players in team
+		for(int ClientId = 0; ClientId < MAX_CLIENTS; ClientId++)
 		{
-			log_info("chatresp", "You can't check your team while you are dead/a spectator.");
+			const CPlayer *pOtherPlayer = pSelf->m_apPlayers[ClientId];
+			if(!pOtherPlayer || !pOtherPlayer->IsPlaying())
+				continue;
+
+			if(pSelf->GetDDRaceTeam(ClientId) == PlayerTeam)
+				TeamSize++;
 		}
-		else
-		{
-			int TeamSize = 0;
-			const int PlayerTeam = pSelf->GetDDRaceTeam(pResult->m_ClientId);
 
-			// Count players in team
-			for(int ClientId = 0; ClientId < MAX_CLIENTS; ClientId++)
-			{
-				const CPlayer *pOtherPlayer = pSelf->m_apPlayers[ClientId];
-				if(!pOtherPlayer || !pOtherPlayer->IsPlaying())
-					continue;
-
-				if(pSelf->GetDDRaceTeam(ClientId) == PlayerTeam)
-					TeamSize++;
-			}
-
-			str_format(aBuf, sizeof(aBuf), "You are in team %d having %d %s", PlayerTeam, TeamSize, TeamSize > 1 ? "players" : "player");
-			log_info("chatresp", "%s", aBuf);
-		}
+		str_format(aBuf, sizeof(aBuf), "You are in team %d having %d %s", PlayerTeam, TeamSize, TeamSize > 1 ? "players" : "player");
+		log_info("chatresp", "%s", aBuf);
 	}
 }
 
@@ -1351,17 +1285,8 @@ void CGameContext::ConJoin(IConsole::IResult *pResult, void *pUserData)
 	if(!CheckClientId(pResult->m_ClientId))
 		return;
 
-	int Target = -1;
 	const char *pName = pResult->GetString(0);
-	for(int i = 0; i < MAX_CLIENTS; i++)
-	{
-		if(!str_comp(pName, pSelf->Server()->ClientName(i)))
-		{
-			Target = i;
-			break;
-		}
-	}
-
+	int Target = pSelf->FindClientIdByName(pName).value_or(-1);
 	if(Target == -1)
 	{
 		log_info("chatresp", "Player not found");
@@ -1433,39 +1358,38 @@ void CGameContext::ConEyeEmote(IConsole::IResult *pResult, void *pUserData)
 	{
 		log_info("chatresp", "Emote commands are: /emote surprise /emote blink /emote close /emote angry /emote happy /emote pain /emote normal");
 		log_info("chatresp", "Example: /emote surprise 10 for 10 seconds or /emote surprise (default 1 second)");
+		return;
 	}
+
+	if(!pPlayer->CanOverrideDefaultEmote())
+		return;
+
+	int EmoteType = 0;
+	if(!str_comp_nocase(pResult->GetString(0), "angry"))
+		EmoteType = EMOTE_ANGRY;
+	else if(!str_comp_nocase(pResult->GetString(0), "blink"))
+		EmoteType = EMOTE_BLINK;
+	else if(!str_comp_nocase(pResult->GetString(0), "close"))
+		EmoteType = EMOTE_BLINK;
+	else if(!str_comp_nocase(pResult->GetString(0), "happy"))
+		EmoteType = EMOTE_HAPPY;
+	else if(!str_comp_nocase(pResult->GetString(0), "pain"))
+		EmoteType = EMOTE_PAIN;
+	else if(!str_comp_nocase(pResult->GetString(0), "surprise"))
+		EmoteType = EMOTE_SURPRISE;
+	else if(!str_comp_nocase(pResult->GetString(0), "normal"))
+		EmoteType = EMOTE_NORMAL;
 	else
 	{
-		if(!pPlayer->CanOverrideDefaultEmote())
-			return;
-
-		int EmoteType = 0;
-		if(!str_comp_nocase(pResult->GetString(0), "angry"))
-			EmoteType = EMOTE_ANGRY;
-		else if(!str_comp_nocase(pResult->GetString(0), "blink"))
-			EmoteType = EMOTE_BLINK;
-		else if(!str_comp_nocase(pResult->GetString(0), "close"))
-			EmoteType = EMOTE_BLINK;
-		else if(!str_comp_nocase(pResult->GetString(0), "happy"))
-			EmoteType = EMOTE_HAPPY;
-		else if(!str_comp_nocase(pResult->GetString(0), "pain"))
-			EmoteType = EMOTE_PAIN;
-		else if(!str_comp_nocase(pResult->GetString(0), "surprise"))
-			EmoteType = EMOTE_SURPRISE;
-		else if(!str_comp_nocase(pResult->GetString(0), "normal"))
-			EmoteType = EMOTE_NORMAL;
-		else
-		{
-			log_info("chatresp", "Unknown emote... Say /emote");
-			return;
-		}
-
-		int Duration = 1;
-		if(pResult->NumArguments() > 1)
-			Duration = std::clamp(pResult->GetInteger(1), 1, 86400);
-
-		pPlayer->OverrideDefaultEmote(EmoteType, pSelf->Server()->Tick() + Duration * pSelf->Server()->TickSpeed());
+		log_info("chatresp", "Unknown emote... Say /emote");
+		return;
 	}
+
+	int Duration = 1;
+	if(pResult->NumArguments() > 1)
+		Duration = std::clamp(pResult->GetInteger(1), 1, 86400);
+
+	pPlayer->OverrideDefaultEmote(EmoteType, pSelf->Server()->Tick() + Duration * pSelf->Server()->TickSpeed());
 }
 
 void CGameContext::ConNinjaJetpack(IConsole::IResult *pResult, void *pUserData)
@@ -1558,18 +1482,15 @@ void CGameContext::ConSayTime(IConsole::IResult *pResult, void *pUserData)
 
 	if(pResult->NumArguments() > 0)
 	{
-		for(ClientId = 0; ClientId < MAX_CLIENTS; ClientId++)
-			if(str_comp(pResult->GetString(0), pSelf->Server()->ClientName(ClientId)) == 0)
-				break;
-
-		if(ClientId == MAX_CLIENTS)
+		ClientId = pSelf->FindClientIdByName(pResult->GetString(0)).value_or(-1);
+		if(ClientId == -1)
 			return;
 
 		str_format(aBufName, sizeof(aBufName), "%s's", pSelf->Server()->ClientName(ClientId));
 	}
 	else
 	{
-		str_copy(aBufName, "Your", sizeof(aBufName));
+		str_copy(aBufName, "Your");
 		ClientId = pResult->m_ClientId;
 	}
 
@@ -1585,7 +1506,7 @@ void CGameContext::ConSayTime(IConsole::IResult *pResult, void *pUserData)
 	char aBufTime[32];
 	char aBuf[64];
 	int64_t Time = (int64_t)100 * (float)(pSelf->Server()->Tick() - pChr->m_StartTime) / ((float)pSelf->Server()->TickSpeed());
-	str_time(Time, TIME_HOURS, aBufTime, sizeof(aBufTime));
+	str_time(Time, ETimeFormat::HOURS, aBufTime, sizeof(aBufTime));
 	str_format(aBuf, sizeof(aBuf), "%s current race time is %s", aBufName, aBufTime);
 	log_info("chatresp", "%s", aBuf);
 }
@@ -1609,7 +1530,7 @@ void CGameContext::ConSayTimeAll(IConsole::IResult *pResult, void *pUserData)
 	char aBuf[64];
 	int64_t Time = (int64_t)100 * (float)(pSelf->Server()->Tick() - pChr->m_StartTime) / ((float)pSelf->Server()->TickSpeed());
 	const char *pName = pSelf->Server()->ClientName(pResult->m_ClientId);
-	str_time(Time, TIME_HOURS, aBufTime, sizeof(aBufTime));
+	str_time(Time, ETimeFormat::HOURS, aBufTime, sizeof(aBufTime));
 	str_format(aBuf, sizeof(aBuf), "%s's current race time is %s", pName, aBufTime);
 	pSelf->SendChat(-1, TEAM_ALL, aBuf, pResult->m_ClientId);
 }
@@ -1630,7 +1551,7 @@ void CGameContext::ConTime(IConsole::IResult *pResult, void *pUserData)
 	char aBufTime[32];
 	char aBuf[64];
 	int64_t Time = (int64_t)100 * (float)(pSelf->Server()->Tick() - pChr->m_StartTime) / ((float)pSelf->Server()->TickSpeed());
-	str_time(Time, TIME_HOURS, aBufTime, sizeof(aBufTime));
+	str_time(Time, ETimeFormat::HOURS, aBufTime, sizeof(aBufTime));
 	str_format(aBuf, sizeof(aBuf), "Your time is %s", aBufTime);
 	pSelf->SendBroadcast(aBuf, pResult->m_ClientId);
 }
@@ -1719,8 +1640,8 @@ void CGameContext::ConRescue(IConsole::IResult *pResult, void *pUserData)
 
 	if(GoRescue)
 	{
-		pChr->Rescue();
-		pChr->Unfreeze();
+		if(pChr->Rescue())
+			pChr->Unfreeze();
 	}
 }
 
@@ -1784,18 +1705,19 @@ void CGameContext::ConRescueMode(IConsole::IResult *pResult, void *pUserData)
 void CGameContext::ConBack(IConsole::IResult *pResult, void *pUserData)
 {
 	auto *pSelf = static_cast<CGameContext *>(pUserData);
-	if(auto *pChr = pSelf->GetPracticeCharacter(pResult))
+	auto *pChr = pSelf->GetPracticeCharacter(pResult);
+	if(!pChr)
+		return;
+
+	auto *pPlayer = pChr->GetPlayer();
+	if(!pPlayer->m_LastDeath.has_value())
 	{
-		auto *pPlayer = pChr->GetPlayer();
-		if(!pPlayer->m_LastDeath.has_value())
-		{
-			pSelf->SendChatTarget(pPlayer->GetCid(), "There is nowhere to go back to.");
-			return;
-		}
-		pChr->GetLastRescueTeeRef(pPlayer->m_RescueMode) = pPlayer->m_LastDeath.value();
-		pChr->Rescue();
-		pChr->Unfreeze();
+		pSelf->SendChatTarget(pPlayer->GetCid(), "There is nowhere to go back to.");
+		return;
 	}
+	pChr->GetLastRescueTeeRef(pPlayer->m_RescueMode) = pPlayer->m_LastDeath.value();
+	if(pChr->Rescue())
+		pChr->Unfreeze();
 }
 
 void CGameContext::ConTeleTo(IConsole::IResult *pResult, void *pUserData)
@@ -1827,23 +1749,13 @@ void CGameContext::ConTeleTo(IConsole::IResult *pResult, void *pUserData)
 	}
 	else
 	{
-		// Search for player with this name
-		int ClientId;
-		for(ClientId = 0; ClientId < MAX_CLIENTS; ClientId++)
-		{
-			if(str_comp(pResult->GetString(0), pSelf->Server()->ClientName(ClientId)) == 0)
-				break;
-		}
-		if(ClientId == MAX_CLIENTS)
+		const CPlayer *pDestPlayer = pSelf->FindPlayerByName(pResult->GetString(0));
+		if(!pDestPlayer)
 		{
 			pSelf->SendChatTarget(pCallingPlayer->GetCid(), "No player with this name found.");
 			return;
 		}
-
-		CPlayer *pDestPlayer = pSelf->m_apPlayers[ClientId];
-		if(!pDestPlayer)
-			return;
-		CCharacter *pDestCharacter = pDestPlayer->GetCharacter();
+		const CCharacter *pDestCharacter = pDestPlayer->GetCharacter();
 		if(!pDestCharacter)
 			return;
 
@@ -1886,55 +1798,44 @@ void CGameContext::ConTeleXY(IConsole::IResult *pResult, void *pUserData)
 		pSelf->SendChatTarget(pCallingPlayer->GetCid(), "Can't recognize specified arguments. Usage: /tpxy x y, e.g. /tpxy 9 3.");
 		return;
 	}
-	else
+
+	float BaseX = 0.f, BaseY = 0.f;
+
+	const auto DetermineCoordinateRelativity = [](const char *pInString, const float AbsoluteDefaultValue, float &OutFloat) -> bool {
+		// mode 0 = abs, 1 = sub, 2 = add
+
+		// Relative?
+		const char *pStrDelta = str_startswith(pInString, "~");
+
+		float d;
+		if(!str_tofloat(pStrDelta ? pStrDelta : pInString, &d))
+			return false;
+
+		// Is the number valid?
+		if(std::isnan(d) || std::isinf(d))
+			return false;
+
+		// Convert our gleaned 'display' coordinate to an actual map coordinate
+		d *= 32.f;
+
+		OutFloat = (pStrDelta ? AbsoluteDefaultValue : 0) + d;
+		return true;
+	};
+
+	if(!DetermineCoordinateRelativity(pResult->GetString(0), pCallingPlayer->m_ViewPos.x, BaseX))
 	{
-		float BaseX = 0.f, BaseY = 0.f;
-
-		CMapItemLayerTilemap *pGameLayer = pSelf->m_Layers.GameLayer();
-		constexpr float OuterKillTileBoundaryDistance = 201 * 32.f;
-		float MapWidth = (pGameLayer->m_Width * 32) + (OuterKillTileBoundaryDistance * 2.f), MapHeight = (pGameLayer->m_Height * 32) + (OuterKillTileBoundaryDistance * 2.f);
-
-		const auto DetermineCoordinateRelativity = [](const char *pInString, const float AbsoluteDefaultValue, float &OutFloat) -> bool {
-			// mode 0 = abs, 1 = sub, 2 = add
-
-			// Relative?
-			const char *pStrDelta = str_startswith(pInString, "~");
-
-			float d;
-			if(!str_tofloat(pStrDelta ? pStrDelta : pInString, &d))
-				return false;
-
-			// Is the number valid?
-			if(std::isnan(d) || std::isinf(d))
-				return false;
-
-			// Convert our gleaned 'display' coordinate to an actual map coordinate
-			d *= 32.f;
-
-			OutFloat = (pStrDelta ? AbsoluteDefaultValue : 0) + d;
-			return true;
-		};
-
-		if(!DetermineCoordinateRelativity(pResult->GetString(0), pCallingPlayer->m_ViewPos.x, BaseX))
-		{
-			pSelf->SendChatTarget(pCallingPlayer->GetCid(), "Invalid X coordinate.");
-			return;
-		}
-		if(!DetermineCoordinateRelativity(pResult->GetString(1), pCallingPlayer->m_ViewPos.y, BaseY))
-		{
-			pSelf->SendChatTarget(pCallingPlayer->GetCid(), "Invalid Y coordinate.");
-			return;
-		}
-
-		Pos = {std::clamp(BaseX, (-OuterKillTileBoundaryDistance) + 1.f, (-OuterKillTileBoundaryDistance) + MapWidth - 1.f), std::clamp(BaseY, (-OuterKillTileBoundaryDistance) + 1.f, (-OuterKillTileBoundaryDistance) + MapHeight - 1.f)};
+		pSelf->SendChatTarget(pCallingPlayer->GetCid(), "Invalid X coordinate.");
+		return;
+	}
+	if(!DetermineCoordinateRelativity(pResult->GetString(1), pCallingPlayer->m_ViewPos.y, BaseY))
+	{
+		pSelf->SendChatTarget(pCallingPlayer->GetCid(), "Invalid Y coordinate.");
+		return;
 	}
 
-	// Teleport tee
-	pSelf->Teleport(pCallingCharacter, Pos);
-	pCallingCharacter->ResetJumps();
-	pCallingCharacter->Unfreeze();
-	pCallingCharacter->ResetVelocity();
-	pCallingPlayer->m_LastTeleTee.Save(pCallingCharacter);
+	Pos = {BaseX, BaseY};
+
+	pSelf->PracticeTeleport(pCallingCharacter, Pos);
 }
 
 void CGameContext::ConTeleCursor(IConsole::IResult *pResult, void *pUserData)
@@ -1966,21 +1867,13 @@ void CGameContext::ConTeleCursor(IConsole::IResult *pResult, void *pUserData)
 	}
 	else if(pResult->NumArguments() > 0)
 	{
-		int ClientId;
-		for(ClientId = 0; ClientId < MAX_CLIENTS; ClientId++)
-		{
-			if(str_comp(pResult->GetString(0), pSelf->Server()->ClientName(ClientId)) == 0)
-				break;
-		}
-		if(ClientId == MAX_CLIENTS)
+		const CPlayer *pPlayerTo = pSelf->FindPlayerByName(pResult->GetString(0));
+		if(!pPlayerTo)
 		{
 			pSelf->SendChatTarget(pPlayer->GetCid(), "No player with this name found.");
 			return;
 		}
-		CPlayer *pPlayerTo = pSelf->m_apPlayers[ClientId];
-		if(!pPlayerTo)
-			return;
-		CCharacter *pChrTo = pPlayerTo->GetCharacter();
+		const CCharacter *pChrTo = pPlayerTo->GetCharacter();
 		if(!pChrTo)
 			return;
 		Pos = pChrTo->m_Pos;
@@ -2045,40 +1938,40 @@ void CGameContext::ConPracticeToTeleporter(IConsole::IResult *pResult, void *pUs
 {
 	CGameContext *pSelf = (CGameContext *)pUserData;
 	CCharacter *pChr = pSelf->GetPracticeCharacter(pResult);
-	if(pChr)
-	{
-		if(pSelf->Collision()->TeleOuts(pResult->GetInteger(0) - 1).empty())
-		{
-			pSelf->SendChatTarget(pChr->GetPlayer()->GetCid(), "There is no teleporter with that index on the map.");
-			return;
-		}
+	if(!pChr)
+		return;
 
-		ConToTeleporter(pResult, pUserData);
-		pChr->ResetJumps();
-		pChr->Unfreeze();
-		pChr->ResetVelocity();
-		pChr->GetPlayer()->m_LastTeleTee.Save(pChr);
+	if(pSelf->Collision()->TeleOuts(pResult->GetInteger(0) - 1).empty())
+	{
+		pSelf->SendChatTarget(pChr->GetPlayer()->GetCid(), "There is no teleporter with that index on the map.");
+		return;
 	}
+
+	ConToTeleporter(pResult, pUserData);
+	pChr->ResetJumps();
+	pChr->Unfreeze();
+	pChr->ResetVelocity();
+	pChr->GetPlayer()->m_LastTeleTee.Save(pChr);
 }
 
 void CGameContext::ConPracticeToCheckTeleporter(IConsole::IResult *pResult, void *pUserData)
 {
 	CGameContext *pSelf = (CGameContext *)pUserData;
 	CCharacter *pChr = pSelf->GetPracticeCharacter(pResult);
-	if(pChr)
-	{
-		if(pSelf->Collision()->TeleCheckOuts(pResult->GetInteger(0) - 1).empty())
-		{
-			pSelf->SendChatTarget(pChr->GetPlayer()->GetCid(), "There is no checkpoint teleporter with that index on the map.");
-			return;
-		}
+	if(!pChr)
+		return;
 
-		ConToCheckTeleporter(pResult, pUserData);
-		pChr->ResetJumps();
-		pChr->Unfreeze();
-		pChr->ResetVelocity();
-		pChr->GetPlayer()->m_LastTeleTee.Save(pChr);
+	if(pSelf->Collision()->TeleCheckOuts(pResult->GetInteger(0) - 1).empty())
+	{
+		pSelf->SendChatTarget(pChr->GetPlayer()->GetCid(), "There is no checkpoint teleporter with that index on the map.");
+		return;
 	}
+
+	ConToCheckTeleporter(pResult, pUserData);
+	pChr->ResetJumps();
+	pChr->Unfreeze();
+	pChr->ResetVelocity();
+	pChr->GetPlayer()->m_LastTeleTee.Save(pChr);
 }
 
 void CGameContext::ConPracticeUnSolo(IConsole::IResult *pResult, void *pUserData)
@@ -2357,6 +2250,36 @@ void CGameContext::ConPracticeToggleHitOthers(IConsole::IResult *pResult, void *
 		pChr->SetGrenadeHitDisabled(!pChr->GrenadeHitDisabled());
 	else if(str_comp(pResult->GetString(0), "laser") == 0)
 		pChr->SetLaserHitDisabled(!pChr->LaserHitDisabled());
+}
+
+void CGameContext::ConPracticeToggleTelegunGun(IConsole::IResult *pResult, void *pUserData)
+{
+	CGameContext *pSelf = (CGameContext *)pUserData;
+	auto *pChr = pSelf->GetPracticeCharacter(pResult);
+	if(!pChr)
+		return;
+
+	pChr->SetTelegunGun(!pChr->HasTelegunGun());
+}
+
+void CGameContext::ConPracticeToggleTelegunGrenade(IConsole::IResult *pResult, void *pUserData)
+{
+	CGameContext *pSelf = (CGameContext *)pUserData;
+	auto *pChr = pSelf->GetPracticeCharacter(pResult);
+	if(!pChr)
+		return;
+
+	pChr->SetTelegunGrenade(!pChr->HasTelegunGrenade());
+}
+
+void CGameContext::ConPracticeToggleTelegunLaser(IConsole::IResult *pResult, void *pUserData)
+{
+	CGameContext *pSelf = (CGameContext *)pUserData;
+	auto *pChr = pSelf->GetPracticeCharacter(pResult);
+	if(!pChr)
+		return;
+
+	pChr->SetTelegunLaser(!pChr->HasTelegunLaser());
 }
 
 void CGameContext::ConPracticeAddWeapon(IConsole::IResult *pResult, void *pUserData)

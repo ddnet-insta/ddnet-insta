@@ -14,6 +14,9 @@ extend-exclude = [
 	# tests with invalid words
 	"src/test/windows_test.cpp",
 	"src/test/str_test.cpp",
+
+	# ddnet-insta
+	"src/test/ddnet_insta_ssh_test.cpp",
 ]
 
 [default]
@@ -29,6 +32,7 @@ extend-ignore-re = [
 	'datas',
 	'iy',
 	'cl_nameplates_ids_seperate_line',
+	'LWS_.*_WRITEABLE',
 	'0x510E527FUL',
 	'I\*\*nteger',
 	's\*\*tring',

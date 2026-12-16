@@ -201,6 +201,7 @@ void CDeadSpecController::KillPlayer(CPlayer *pPlayer, int KillerId)
 {
 	pPlayer->m_IsDead = true;
 	pPlayer->m_KillerId = KillerId;
+	pPlayer->m_TeamBeforeDeath = pPlayer->GetTeam();
 
 	// we also support marking spectators as dead
 	// this is useful for zCatch where players get caught
@@ -216,6 +217,14 @@ void CDeadSpecController::KillPlayer(CPlayer *pPlayer, int KillerId)
 			.m_Tick = std::max(pPlayer->m_RespawnTick - 1, Server()->Tick()),
 			.m_Team = TEAM_SPECTATORS,
 			.m_SpectatorId = KillerId};
+	}
+	else
+	{
+		// https://github.com/ddnet-insta/ddnet-insta/issues/622
+		// if a player joins as spec in a running zcatch round with leader
+		// they will not be moved to spectators they will stay there
+		// in that case they have to be explicitly set to follow the leading player
+		pPlayer->SetSpectatorId(KillerId);
 	}
 }
 
@@ -284,8 +293,7 @@ void CDeadSpecController::RespawnPlayer(CPlayer *pPlayer)
 	{
 		// log_info("deadspec", "  cid=%d name='%s' moved to game actually", pPlayer->GetCid(), Server()->ClientName(pPlayer->GetCid()));
 
-		// TODO: support multiple teams
-		GameServer()->m_pController->DoTeamChange(pPlayer, TEAM_GAME, false);
+		GameServer()->m_pController->DoTeamChange(pPlayer, pPlayer->m_TeamBeforeDeath, false);
 	}
 }
 

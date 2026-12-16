@@ -1,10 +1,11 @@
 #include <base/log.h>
-#include <base/system.h>
+#include <base/net.h>
 #include <base/types.h>
 #include <base/vmath.h>
 
 #include <engine/antibot.h>
 #include <engine/shared/config.h>
+#include <engine/shared/protocol.h>
 
 #include <generated/protocol.h>
 
@@ -13,6 +14,7 @@
 #include <game/server/gamecontroller.h>
 #include <game/server/player.h>
 
+#include <insta/server/db/accounts_worker/rcon_cmds.h>
 #include <insta/server/ip_storage.h>
 
 void CGameContext::ConHammer(IConsole::IResult *pResult, void *pUserData)
@@ -42,7 +44,7 @@ void CGameContext::ConUnGun(IConsole::IResult *pResult, void *pUserData)
 void CGameContext::ConGodmode(IConsole::IResult *pResult, void *pUserData)
 {
 	CGameContext *pSelf = (CGameContext *)pUserData;
-	int Victim = pResult->GetVictim();
+	int Victim = pResult->GetVictim(0);
 
 	CCharacter *pChr = pSelf->GetPlayerChar(Victim);
 
@@ -61,20 +63,21 @@ void CGameContext::ConGodmode(IConsole::IResult *pResult, void *pUserData)
 void CGameContext::ConRainbow(IConsole::IResult *pResult, void *pUserData)
 {
 	CGameContext *pSelf = (CGameContext *)pUserData;
-	int Victim = pResult->GetVictim();
-
-	CCharacter *pChr = pSelf->GetPlayerChar(Victim);
-
-	if(!pChr)
+	int Victim = pResult->GetVictim(0);
+	if(!pSelf->m_pController)
 		return;
 
-	pChr->Rainbow(!pChr->HasRainbow());
+	CPlayer *pPlayer = pSelf->m_pController->GetPlayerOrNullptr(Victim);
+	if(!pPlayer)
+		return;
+
+	pPlayer->Rainbow(!pPlayer->HasRainbow());
 }
 
 void CGameContext::ConForceReady(IConsole::IResult *pResult, void *pUserData)
 {
 	CGameContext *pSelf = (CGameContext *)pUserData;
-	int Victim = pResult->GetVictim();
+	int Victim = pResult->GetVictim(0);
 	if(Victim < 0 || Victim >= MAX_CLIENTS)
 	{
 		pSelf->Console()->Print(IConsole::OUTPUT_LEVEL_STANDARD, "ddnet-insta", "victim has to be in 0-64 range");
@@ -135,6 +138,62 @@ void CGameContext::ConForceTeamBalance(IConsole::IResult *pResult, void *pUserDa
 	pSelf->m_pController->DoTeamBalance();
 }
 
+void CGameContext::ConAddPassword(IConsole::IResult *pResult, void *pUserData)
+{
+	CGameContext *pSelf = (CGameContext *)pUserData;
+	const char *pPassword = pResult->GetString(0);
+
+	if(std::find(pSelf->m_vPasswords.begin(), pSelf->m_vPasswords.end(), pPassword) != pSelf->m_vPasswords.end())
+	{
+		log_warn("server", "the password '%s' was already added", pPassword);
+		return;
+	}
+
+	log_info("server", "the password '%s' now can be used to join the server", pPassword);
+	pSelf->m_vPasswords.emplace_back(pPassword);
+}
+
+void CGameContext::ConRemovePassword(IConsole::IResult *pResult, void *pUserData)
+{
+	CGameContext *pSelf = (CGameContext *)pUserData;
+	const char *pPassword = pResult->GetString(0);
+
+	if(std::find(pSelf->m_vPasswords.begin(), pSelf->m_vPasswords.end(), pPassword) == pSelf->m_vPasswords.end())
+	{
+		log_warn("server", "the password '%s' is not in the list", pPassword);
+		return;
+	}
+
+	pSelf->m_vPasswords.erase(
+		std::remove(pSelf->m_vPasswords.begin(), pSelf->m_vPasswords.end(), pPassword),
+		pSelf->m_vPasswords.end());
+	log_warn("server", "removed password '%s'", pPassword);
+}
+
+void CGameContext::ConClearPasswords(IConsole::IResult *pResult, void *pUserData)
+{
+	CGameContext *pSelf = (CGameContext *)pUserData;
+	log_info("server", "removing %" PRIzu " password entries", pSelf->m_vPasswords.size());
+	pSelf->m_vPasswords.clear();
+}
+
+void CGameContext::ConListPasswords(IConsole::IResult *pResult, void *pUserData)
+{
+	CGameContext *pSelf = (CGameContext *)pUserData;
+	log_info("server", "there are %" PRIzu " password entries:", pSelf->m_vPasswords.size());
+	int NumPrinted = 0;
+	for(std::string &Password : pSelf->m_vPasswords)
+	{
+		// do not flood the rcon logs if there are a lot of passwords
+		if(NumPrinted > 10)
+		{
+			log_info("server", " and more ...");
+			break;
+		}
+		log_info("server", " '%s'", Password.c_str());
+	}
+}
+
 void CGameContext::ConAddMapToPool(IConsole::IResult *pResult, void *pUserData)
 {
 	CGameContext *pSelf = (CGameContext *)pUserData;
@@ -150,6 +209,8 @@ void CGameContext::ConClearMapPool(IConsole::IResult *pResult, void *pUserData)
 void CGameContext::ConRandomMapFromPool(IConsole::IResult *pResult, void *pUserData)
 {
 	CGameContext *pSelf = (CGameContext *)pUserData;
+	if(!pSelf->m_pController)
+		return;
 
 	const char *pMap = pSelf->Server()->GetRandomMapFromPool();
 	if(pMap && pMap[0])
@@ -228,13 +289,13 @@ void CGameContext::ConDeleteSessionStats(IConsole::IResult *pResult, void *pUser
 void CGameContext::ConGctfAntibot(IConsole::IResult *pResult, void *pUserData)
 {
 	CGameContext *pSelf = (CGameContext *)pUserData;
-	pSelf->Antibot()->ConsoleCommand("gctf");
+	pSelf->Antibot()->ConsoleCommand(pResult->m_ClientId, "gctf");
 }
 
 void CGameContext::ConKnownAntibot(IConsole::IResult *pResult, void *pUserData)
 {
 	CGameContext *pSelf = (CGameContext *)pUserData;
-	pSelf->Antibot()->ConsoleCommand("known");
+	pSelf->Antibot()->ConsoleCommand(pResult->m_ClientId, "known");
 }
 
 void CGameContext::ConKickEventsAntibot(IConsole::IResult *pResult, void *pUserData)
@@ -254,13 +315,13 @@ void CGameContext::ConKickEventsAntibot(IConsole::IResult *pResult, void *pUserD
 
 	char aCommand[512];
 	str_format(aCommand, sizeof(aCommand), "kick_events %s", pEventIds);
-	pSelf->Antibot()->ConsoleCommand(aCommand);
+	pSelf->Antibot()->ConsoleCommand(pResult->m_ClientId, aCommand);
 }
 
 void CGameContext::ConDeepJailId(IConsole::IResult *pResult, void *pUserData)
 {
 	CGameContext *pSelf = (CGameContext *)pUserData;
-	pSelf->DeepJailId(pResult->m_ClientId, pResult->GetVictim(), pResult->GetInteger(1));
+	pSelf->DeepJailId(pResult->m_ClientId, pResult->GetVictim(0), pResult->GetInteger(1));
 }
 
 void CGameContext::ConDeepJailIp(IConsole::IResult *pResult, void *pUserData)
@@ -348,4 +409,198 @@ void CGameContext::ConInstaRestart(IConsole::IResult *pResult, void *pUserData)
 		pSelf->m_pController->AbortWarmup();
 	else
 		pSelf->m_pController->DoWarmup(Seconds);
+}
+
+void CGameContext::ConDumpCoords(IConsole::IResult *pResult, void *pUserData)
+{
+	CGameContext *pSelf = (CGameContext *)pUserData;
+	int Victim = pResult->GetVictim(0);
+
+	CCharacter *pChr = pSelf->GetPlayerChar(Victim);
+	if(!pChr)
+		return;
+
+	const vec2 Pos = pChr->GetPos();
+	const float X = Pos.x / 32.0f;
+	const float Y = Pos.y / 32.0f;
+	log_info("game", "coords id=%d name='%s' x=%.2f y=%.2f", Victim, pSelf->Server()->ClientName(Victim), X, Y);
+}
+
+static bool BlockAccountRconCmd(CGameContext *pSelf, int ClientId, const char *pOperation)
+{
+	if(!pSelf->m_pController)
+	{
+		log_error("ddnet-insta", "something went wrong with this rcon command");
+		return true;
+	}
+
+	// allow admins to reset account passwords even if accounts are off
+	// if(!g_Config.m_SvAccounts)
+	// {
+	// 	log_error("ddnet-insta", "accounts are turned off");
+	// 	return true;
+	// }
+
+	char aReason[512];
+	if(pSelf->m_pController->IsAccountRconCmdRatelimited(ClientId, aReason, sizeof(aReason)))
+	{
+		log_error("ddnet-insta", "%s failed because of: %s", pOperation, aReason);
+		return true;
+	}
+	return false;
+}
+
+void CGameContext::ConAccountList(IConsole::IResult *pResult, void *pUserData)
+{
+	CGameContext *pSelf = (CGameContext *)pUserData;
+	if(!pSelf->m_pController)
+		return;
+
+	const char *pSearch = "";
+	if(pResult->NumArguments())
+		pSearch = pResult->GetString(0);
+
+	pSelf->m_pController->RconAccountList(pSearch);
+}
+
+void CGameContext::ConAccountForceSetPassword(IConsole::IResult *pResult, void *pUserData)
+{
+	CGameContext *pSelf = (CGameContext *)pUserData;
+	if(BlockAccountRconCmd(pSelf, pResult->m_ClientId, "acc_set_password"))
+		return;
+
+	const char *pUsername = pResult->GetString(0);
+	const char *pPassword = pResult->GetString(1);
+
+	char aBuf[512];
+	if(!IsValidUsernameAndPassword(pUsername, pPassword, aBuf, sizeof(aBuf)))
+	{
+		log_error("ddnet-insta", "%s", aBuf);
+		return;
+	}
+
+	pSelf->m_pController->RconForceSetPassword(pResult->m_ClientId, pUsername, pPassword);
+}
+
+void CGameContext::ConAccountForceLogout(IConsole::IResult *pResult, void *pUserData)
+{
+	CGameContext *pSelf = (CGameContext *)pUserData;
+	if(BlockAccountRconCmd(pSelf, pResult->m_ClientId, "acc_logout"))
+		return;
+
+	const char *pUsername = pResult->GetString(0);
+
+	char aBuf[512];
+	if(!IsValidUsernameAndPassword(pUsername, nullptr, aBuf, sizeof(aBuf)))
+	{
+		log_error("ddnet-insta", "%s", aBuf);
+		return;
+	}
+
+	pSelf->m_pController->RconForceLogout(pResult->m_ClientId, pUsername);
+}
+
+void CGameContext::ConLockAccount(IConsole::IResult *pResult, void *pUserData)
+{
+	CGameContext *pSelf = (CGameContext *)pUserData;
+	if(BlockAccountRconCmd(pSelf, pResult->m_ClientId, "acc_lock"))
+		return;
+
+	const char *pUsername = pResult->GetString(0);
+
+	char aBuf[512];
+	if(!IsValidUsernameAndPassword(pUsername, nullptr, aBuf, sizeof(aBuf)))
+	{
+		log_error("ddnet-insta", "%s", aBuf);
+		return;
+	}
+
+	pSelf->m_pController->RconLockAccount(pResult->m_ClientId, pUsername);
+}
+
+void CGameContext::ConUnlockAccount(IConsole::IResult *pResult, void *pUserData)
+{
+	CGameContext *pSelf = (CGameContext *)pUserData;
+	if(BlockAccountRconCmd(pSelf, pResult->m_ClientId, "acc_unlock"))
+		return;
+
+	const char *pUsername = pResult->GetString(0);
+
+	char aBuf[512];
+	if(!IsValidUsernameAndPassword(pUsername, nullptr, aBuf, sizeof(aBuf)))
+	{
+		log_error("ddnet-insta", "%s", aBuf);
+		return;
+	}
+
+	pSelf->m_pController->RconUnlockAccount(pResult->m_ClientId, pUsername);
+}
+
+void CGameContext::ConAccountInfo(IConsole::IResult *pResult, void *pUserData)
+{
+	CGameContext *pSelf = (CGameContext *)pUserData;
+	if(BlockAccountRconCmd(pSelf, pResult->m_ClientId, "acc_info"))
+		return;
+
+	const char *pUsername = pResult->GetString(0);
+
+	char aBuf[512];
+	if(!IsValidUsernameAndPassword(pUsername, nullptr, aBuf, sizeof(aBuf)))
+	{
+		log_error("ddnet-insta", "%s", aBuf);
+		return;
+	}
+
+	pSelf->m_pController->RconAccountInfo(pResult->m_ClientId, pUsername);
+}
+
+void CGameContext::ConAccountStatus(IConsole::IResult *pResult, void *pUserData)
+{
+	CGameContext *pSelf = (CGameContext *)pUserData;
+	pSelf->m_pController->RconAccountStatus(pResult->m_ClientId);
+}
+
+void CGameContext::ConAccountRatelimits(IConsole::IResult *pResult, void *pUserData)
+{
+	CGameContext *pSelf = (CGameContext *)pUserData;
+	int VictimId = pResult->GetInteger(0);
+	const char *pCommand = pResult->NumArguments() > 1 ? pResult->GetString(1) : "";
+	pSelf->m_pController->RconAccountRatelimits(pResult->m_ClientId, VictimId, pCommand);
+}
+
+void CGameContext::ConAccountDisplayname(IConsole::IResult *pResult, void *pUserData)
+{
+	CGameContext *pSelf = (CGameContext *)pUserData;
+	const char *pName = pResult->GetString(0);
+	const char *pCommand = pResult->NumArguments() > 1 ? pResult->GetString(1) : "";
+
+	if(!pSelf->m_pController)
+		return;
+
+	if(pCommand && pCommand[0])
+	{
+		if(str_comp(pCommand, "delete"))
+		{
+			log_error("antibot", "invalid argument provided to acc_displayname. possible options: delete");
+			return;
+		}
+	}
+
+	pSelf->m_pController->Db()->Accounts()->RconCmd(
+		pResult->m_ClientId,
+		pName,
+		pCommand, // omg passing command as password sting is ugly af
+		EAccountRconCmd::ACC_DISPLAYNAME);
+}
+
+void CGameContext::ConAddUnclaimableName(IConsole::IResult *pResult, void *pUserData)
+{
+	CGameContext *pSelf = (CGameContext *)pUserData;
+	pSelf->m_UnclaimableNames.insert(pResult->GetString(0));
+}
+
+void CGameContext::ConRemoveUnclaimableName(IConsole::IResult *pResult, void *pUserData)
+{
+	CGameContext *pSelf = (CGameContext *)pUserData;
+	pSelf->m_UnclaimableNames.erase(pResult->GetString(0));
 }
