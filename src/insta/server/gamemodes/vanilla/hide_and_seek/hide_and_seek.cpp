@@ -40,11 +40,9 @@ CGameControllerHideAndSeek::CGameControllerHideAndSeek(
 
 	m_StartingTime = 10;
 
-	m_pServerSkills[WEAPON_GRENADE] = new CServerSkill(pGameServer, 10, WEAPON_GRENADE);
-	m_pServerSkills[WEAPON_LASER] = new CServerSkill(pGameServer, 10, WEAPON_LASER);
-	m_pServerSkills[WEAPON_SHOTGUN] = new CServerSkill(pGameServer, 10, WEAPON_SHOTGUN);
-	m_pServerSkills[WEAPON_GUN] = new CServerSkill(pGameServer, 10, WEAPON_GUN);
-	m_pServerSkills[WEAPON_HAMMER] = new CServerSkill(pGameServer, 10, WEAPON_HAMMER);
+	m_apServerSkills[WEAPON_GRENADE] = std::make_unique<CServerSkill>(pGameServer, Config()->m_SvPickupsCooldown, WEAPON_GRENADE);
+	m_apServerSkills[WEAPON_LASER] = std::make_unique<CServerSkill>(pGameServer, Config()->m_SvPickupsCooldown, WEAPON_LASER);
+	m_apServerSkills[WEAPON_SHOTGUN] = std::make_unique<CServerSkill>(pGameServer, Config()->m_SvPickupsCooldown, WEAPON_SHOTGUN);
 }
 
 CGameControllerHideAndSeek::~CGameControllerHideAndSeek() = default;
@@ -159,8 +157,8 @@ void CGameControllerHideAndSeek::Tick()
 	if(m_GameState == RUNNING)
 	{
 		HidePlayers();
-		
-		for(auto *pServerSkill : m_pServerSkills)
+
+		for(auto &pServerSkill : m_apServerSkills)
 		{
 			if(pServerSkill)
 				pServerSkill->OnActivate();

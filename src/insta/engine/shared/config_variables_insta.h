@@ -13,6 +13,7 @@ MACRO_CONFIG_INT(SvNumSeekers, sv_num_seeker, 1, 0, 63, CFGFLAG_SERVER, "Number 
 MACRO_CONFIG_INT(SvRoundTime, sv_round_time, 300, 0, 3600, CFGFLAG_SERVER, "How many time in seconds play one round")
 MACRO_CONFIG_INT(SvCountingTime, sv_counting_time, 20, 0, 3600, CFGFLAG_SERVER, "How many time in seconds seeker count before start seek")
 MACRO_CONFIG_INT(SvAbilityCoolDown, sv_ability_cool_down, 10, 0, 3600, CFGFLAG_SERVER, "How many time in seconds ability will be restore")
+MACRO_CONFIG_INT(SvPickupsCooldown, sv_pickips_cooldown, 25, 0, 3600, CFGFLAG_SERVER, "Cooldown for respawn pickups")
 MACRO_CONFIG_STR(SvSeekerSkin, sv_seeker_skin, 64, "wartee", CFGFLAG_SERVER, "Skin name for seeker")
 MACRO_CONFIG_STR(SvHiddenSkin, sv_hidden_skin, 64, "ghost", CFGFLAG_SERVER, "Skin name for hidden player")
 

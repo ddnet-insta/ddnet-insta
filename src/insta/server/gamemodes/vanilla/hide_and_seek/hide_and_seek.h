@@ -43,7 +43,7 @@ private:
 
 	void ResetSkills(const class CPlayer *pPlayer);
 
-	class CServerSkill *m_pServerSkills[NUM_WEAPONS] = {nullptr};
+	std::array<std::unique_ptr<class CServerSkill>, NUM_WEAPONS> m_apServerSkills;
 
 	std::vector<int> m_vSeekerIds; //TODO: In future we need one more seekers
 	std::vector<int> m_vLastSeekersIds;
