@@ -32,7 +32,7 @@ public:
 	float CooldownProgress(int Tick) const final;
 	bool IsExpired() const final;
 
-	bool  OnActivate() override {return false;};
+	bool OnActivate() override { return false; }
 
 protected:
 	/**

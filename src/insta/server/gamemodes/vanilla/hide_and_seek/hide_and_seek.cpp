@@ -1,7 +1,7 @@
 #include "hide_and_seek.h"
 
-#include "skills/skills.h"
 #include "skills/server_skill.h"
+#include "skills/skills.h"
 
 #include <base/str.h>
 

@@ -15,12 +15,11 @@ public:
 	void TickPaused() override;
 	void Snap(int SnappingClient) override;
 
-	bool MarkedForDestroy() {return m_MarkedForDestroy;};
+	bool MarkedForDestroy() { return m_MarkedForDestroy; }
 
 	void Respawn() { m_Taken = false; }
 
 private:
-
 	bool m_Taken = false;
 };
 

@@ -1,13 +1,12 @@
 #include "pickup.h"
 
-#include <game/server/entities/character.h>
-#include <game/server/entities/pickup.h>
-
 #include <generated/protocol.h>
 
 #include <game/client/pickup_data.h>
 #include <game/collision.h>
 #include <game/mapitems.h>
+#include <game/server/entities/character.h>
+#include <game/server/entities/pickup.h>
 
 CHideAndSeekPickup::CHideAndSeekPickup(CGameWorld *pGameWorld, int Type, int SubType, int Layer, int Number, int Flags) :
 	CPickup(pGameWorld, Type, SubType, Layer, Number, Flags)
@@ -18,7 +17,6 @@ void CHideAndSeekPickup::Reset()
 {
 	m_MarkedForDestroy = true;
 }
-
 
 void CHideAndSeekPickup::Tick()
 {
