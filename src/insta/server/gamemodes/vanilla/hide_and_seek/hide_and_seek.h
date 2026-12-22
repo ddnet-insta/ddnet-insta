@@ -40,8 +40,10 @@ private:
 	int m_CurTime;
 
 	CSkillSet m_aSkillSets[MAX_CLIENTS];
-	// drops all skills and gives the ones of the current role
+
 	void ResetSkills(const class CPlayer *pPlayer);
+
+	class CServerSkill *m_pServerSkills[NUM_WEAPONS] = {nullptr};
 
 	std::vector<int> m_vSeekerIds; //TODO: In future we need one more seekers
 	std::vector<int> m_vLastSeekersIds;

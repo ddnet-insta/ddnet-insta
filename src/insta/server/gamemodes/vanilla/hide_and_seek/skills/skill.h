@@ -16,6 +16,9 @@ public:
 
 	virtual float CooldownProgress(int Tick) const = 0;
 	virtual bool IsExpired() const = 0;
+
+	//server
+	virtual bool OnActivate() = 0;
 };
 
 class CBaseSkill : public ISkill
@@ -28,6 +31,8 @@ public:
 	bool OnCharacterTakeDamage(vec2 &Force, int &Dmg, int &From, CCharacter &Character) override;
 	float CooldownProgress(int Tick) const final;
 	bool IsExpired() const final;
+
+	bool  OnActivate() override {return false;};
 
 protected:
 	/**
