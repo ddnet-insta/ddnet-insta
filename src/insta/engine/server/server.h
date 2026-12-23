@@ -6,6 +6,8 @@
 
 #ifndef IN_CLASS_ENGINE_SERVER_SERVER
 
+#include <insta/engine/shared/ssh_server.h>
+
 class CServer : public IServer
 {
 #endif // IN_CLASS_ENGINE_SERVER_SERVER
@@ -21,6 +23,10 @@ public:
 	int CreateTee(const char *pName) override;
 	void DropTee(int ClientId) override;
 	bool IsDebugDummy(int ClientId) const override;
+
+#if defined(CONF_SSH)
+	CSshServer m_SshServer;
+#endif
 
 private:
 #ifndef IN_CLASS_ENGINE_SERVER_SERVER
