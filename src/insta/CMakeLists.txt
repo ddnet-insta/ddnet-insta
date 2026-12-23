@@ -78,6 +78,8 @@ function(insta_patch_engine)
     set_src(INSTA_ENGINE_SHARED GLOB_RECURSE src/insta/engine/shared
       # tidy-alphabetical-start
       _network.cpp
+      antibob.cpp
+      antibob.h
       config_variables_insta.h
       ssh_programs/logs.cpp
       ssh_programs/logs.h

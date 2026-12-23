@@ -6,6 +6,7 @@
 
 #include <base/dbg.h>
 #include <base/hash_ctxt.h>
+#include <base/log.h>
 #include <base/math.h>
 #include <base/net.h>
 #include <base/secure.h>
@@ -14,6 +15,8 @@
 #include <engine/shared/compression.h>
 #include <engine/shared/packer.h>
 #include <engine/shared/protocol.h>
+
+#include <insta/engine/shared/antibob.h>
 
 const int g_DummyMapCrc = 0x6AF73DAF;
 const unsigned char g_aDummyMapData[] = {
@@ -693,6 +696,10 @@ int CNetServer::Recv(CNetChunk *pChunk, SECURITY_TOKEN *pResponseToken)
 		SECURITY_TOKEN Token;
 		int Slot = (*Flags & NET_PACKETFLAG_CONNLESS) == 0 ? GetClientSlot(Addr) : -1;
 		bool Sixup = Slot != -1 && m_aSlots[Slot].m_Connection.m_Sixup;
+
+		// ddnet-insta/antibob
+		if(Antibob() && Antibob()->OnUdpRecv(Slot, Sixup, pData, Bytes))
+			continue;
 
 		// Decompressing costs far more than everything else done per packet, so only do it
 		// for packets that can still turn out to be authentic. In 0.7 the security token is

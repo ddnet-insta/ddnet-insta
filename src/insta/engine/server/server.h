@@ -6,7 +6,9 @@
 
 #ifndef IN_CLASS_ENGINE_SERVER_SERVER
 
+#include <insta/engine/shared/antibob.h>
 #include <insta/engine/shared/ssh_server.h>
+#include <insta/server/antibob.h>
 
 class CServer : public IServer
 {
@@ -27,6 +29,9 @@ public:
 #if defined(CONF_SSH)
 	CSshServer m_SshServer;
 #endif
+
+	CEngineAntibobAbi m_Antibob;
+	class CEngineAntibobAbi *Antibob() { return &m_Antibob; }
 
 private:
 #ifndef IN_CLASS_ENGINE_SERVER_SERVER

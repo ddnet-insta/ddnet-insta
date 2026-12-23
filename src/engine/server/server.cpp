@@ -3477,6 +3477,8 @@ int CServer::Run()
 	// ddnet-insta
 	m_SshServer.Init(Config(), Console(), Storage(), Kernel());
 #endif
+	m_Antibob.OnInit();
+	m_NetServer.SetAntibob(&m_Antibob);
 
 	char aBuf[256];
 	str_format(aBuf, sizeof(aBuf), "server name is '%s'", Config()->m_SvName);
