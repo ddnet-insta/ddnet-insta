@@ -13,7 +13,7 @@ extern CAntibobContext g_AntibobContext;
 
 extern "C" {
 
-int AntibobVersion();
+int AntibobServerAbiVersion();
 void AntibobRcon(const char *pLine);
 }
 

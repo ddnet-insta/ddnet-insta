@@ -438,6 +438,10 @@ class CNetServer
 public:
 	void OccupySlot(int ClientId);
 	void FreeOccupiedSlot(int ClientId);
+	class CEngineAntibobAbi *m_pAntibob = nullptr;
+	void SetAntibob(class CEngineAntibobAbi *pAntibob) { m_pAntibob = pAntibob; }
+	class CEngineAntibobAbi *Antibob() { return m_pAntibob; }
+	const class CEngineAntibobAbi *Antibob() const { return m_pAntibob; }
 
 private:
 	struct CSlot

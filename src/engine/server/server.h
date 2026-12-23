@@ -21,6 +21,7 @@
 #include <engine/shared/snapshot.h>
 #include <engine/shared/uuid_manager.h>
 
+#include <insta/engine/shared/antibob.h>
 #include <insta/engine/shared/ssh_server.h>
 
 #include <memory>

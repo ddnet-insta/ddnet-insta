@@ -4,12 +4,13 @@
 
 #include <engine/console.h>
 
+#include <insta/engine/shared/antibob.h>
+
 CAntibobContext g_AntibobContext;
 
-int AntibobVersion()
+int AntibobServerAbiVersion()
 {
-	// 11.00
-	return 1100;
+	return ANTIBOB_ABI_VERSION;
 }
 
 void AntibobRcon(const char *pLine)
