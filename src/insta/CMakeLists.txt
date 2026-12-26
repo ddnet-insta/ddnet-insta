@@ -251,6 +251,8 @@ function(insta_patch_server)
       gamemodes/vanilla/dm/sql_columns.h
       gamemodes/vanilla/fly/fly.cpp
       gamemodes/vanilla/fly/fly.h
+      gamemodes/vanilla/lms/lms.cpp
+      gamemodes/vanilla/lms/lms.h
       gamemodes/vanilla/tsmash/tsmash.cpp
       gamemodes/vanilla/tsmash/tsmash.h
       ip_storage.cpp
