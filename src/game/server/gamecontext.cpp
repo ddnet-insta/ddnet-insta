@@ -32,6 +32,7 @@
 #include <engine/shared/json.h>
 #include <engine/shared/linereader.h>
 #include <engine/shared/memheap.h>
+#include <engine/shared/network.h>
 #include <engine/shared/protocol.h>
 #include <engine/shared/protocolglue.h>
 #include <engine/storage.h>
@@ -696,12 +697,18 @@ void CGameContext::CallVote(int ClientId, const char *pDesc, const char *pCmd, c
 	Server()->SendPackMsg(&Msg, MSGFLAG_VITAL, ClientId);
 }
 
+// One byte message id, UUID of extended messages (chat messages have smaller integers instead) and the null-terminated text must fit into one network chunk
+static constexpr int MAX_MESSAGE_TEXT_SIZE = NET_MAX_CHUNK_SIZE - 1 - sizeof(CUuid);
+
 void CGameContext::SendChatTarget(int To, const char *pText, int VersionFlags) const
 {
+	char aText[MAX_MESSAGE_TEXT_SIZE];
+	str_copy(aText, pText);
+
 	CNetMsg_Sv_Chat Msg;
 	Msg.m_Team = 0;
 	Msg.m_ClientId = -1;
-	Msg.m_pMessage = pText;
+	Msg.m_pMessage = aText;
 
 	if(g_Config.m_SvDemoChat)
 		Server()->SendPackMsg(&Msg, MSGFLAG_NOSEND, SERVER_DEMO_CLIENT);
@@ -866,6 +873,9 @@ void CGameContext::SendSettings(int ClientId) const
 
 void CGameContext::SendServerAlert(const char *pMessage)
 {
+	char aMessage[MAX_MESSAGE_TEXT_SIZE];
+	str_copy(aMessage, pMessage);
+
 	for(int ClientId = 0; ClientId < Server()->MaxClients(); ClientId++)
 	{
 		if(!m_apPlayers[ClientId])
@@ -876,14 +886,14 @@ void CGameContext::SendServerAlert(const char *pMessage)
 		if(m_apPlayers[ClientId]->GetClientVersion() >= VERSION_DDNET_IMPORTANT_ALERT)
 		{
 			CNetMsg_Sv_ServerAlert Msg;
-			Msg.m_pMessage = pMessage;
+			Msg.m_pMessage = aMessage;
 			Server()->SendPackMsg(&Msg, MSGFLAG_VITAL | MSGFLAG_NORECORD, ClientId);
 		}
 		else
 		{
 			char aBroadcastText[1024 + 32];
 			str_copy(aBroadcastText, "SERVER ALERT\n\n");
-			str_append(aBroadcastText, pMessage);
+			str_append(aBroadcastText, aMessage);
 			SendBroadcast(aBroadcastText, ClientId, true);
 		}
 	}
@@ -892,7 +902,7 @@ void CGameContext::SendServerAlert(const char *pMessage)
 	// TODO: Workaround https://github.com/ddnet/ddnet/issues/11144 by using client ID 0,
 	//       otherwise the message is recorded multiple times.
 	CNetMsg_Sv_ServerAlert Msg;
-	Msg.m_pMessage = pMessage;
+	Msg.m_pMessage = aMessage;
 	Server()->SendPackMsg(&Msg, MSGFLAG_NOSEND, 0);
 }
 
@@ -901,11 +911,14 @@ void CGameContext::SendModeratorAlert(int ToClientId, const char *pMessage)
 	dbg_assert(in_range(ToClientId, 0, MAX_CLIENTS - 1), "SendImportantAlert ToClientId invalid: %d", ToClientId);
 	dbg_assert(m_apPlayers[ToClientId] != nullptr, "Client not online: %d", ToClientId);
 
+	char aMessage[MAX_MESSAGE_TEXT_SIZE];
+	str_copy(aMessage, pMessage);
+
 	const int ClientVersion = m_apPlayers[ToClientId]->GetClientVersion();
 	if(ClientVersion >= VERSION_DDNET_IMPORTANT_ALERT)
 	{
 		CNetMsg_Sv_ModeratorAlert Msg;
-		Msg.m_pMessage = pMessage;
+		Msg.m_pMessage = aMessage;
 		Server()->SendPackMsg(&Msg, MSGFLAG_VITAL | MSGFLAG_NORECORD, ToClientId);
 
 		if(ClientVersion < VERSION_DDNET_IMPORTANT_ALERT_DUMMY_FIXED)
@@ -917,7 +930,7 @@ void CGameContext::SendModeratorAlert(int ToClientId, const char *pMessage)
 	{
 		char aBroadcastText[1024 + 32];
 		str_copy(aBroadcastText, "MODERATOR ALERT\n\n");
-		str_append(aBroadcastText, pMessage);
+		str_append(aBroadcastText, aMessage);
 		SendBroadcast(aBroadcastText, ToClientId, true);
 		log_info("moderator_alert", "Notice: player uses an old client version and may not see moderator alerts: %s (ID %d)", Server()->ClientName(ToClientId), ToClientId);
 	}
@@ -925,8 +938,11 @@ void CGameContext::SendModeratorAlert(int ToClientId, const char *pMessage)
 
 void CGameContext::SendBroadcast(const char *pText, int ClientId, bool IsImportant)
 {
+	char aText[MAX_MESSAGE_TEXT_SIZE];
+	str_copy(aText, pText);
+
 	CNetMsg_Sv_Broadcast Msg;
-	Msg.m_pMessage = pText;
+	Msg.m_pMessage = aText;
 
 	if(ClientId == -1)
 	{
@@ -1148,7 +1164,8 @@ void CGameContext::AbortVoteKickOnDisconnect(int ClientId)
 {
 	if(m_VoteCloseTime &&
 		(IsKickVote() || IsSpecVote()) &&
-		m_VoteVictim == ClientId)
+		m_VoteVictim == ClientId &&
+		!str_startswith(m_aVoteCommand, "ban "))
 	{
 		m_VoteEnforce = VOTE_ENFORCE_ABORT;
 	}
@@ -1960,6 +1977,10 @@ void CGameContext::OnClientDrop(int ClientId, const char *pReason)
 	if(m_VoteCreator == ClientId)
 	{
 		m_VoteCreator = -1;
+	}
+	if(m_VoteVictim == ClientId)
+	{
+		m_VoteVictim = -1;
 	}
 
 	// update spectator modes
@@ -4169,7 +4190,7 @@ void CGameContext::RegisterChatCommands()
 	Console()->Register("settings", "?s[configname]", CFGFLAG_CHAT | CFGFLAG_SERVER, ConSettings, this, "Shows gameplay information for this server");
 	Console()->Register("help", "?r[command]", CFGFLAG_CHAT | CFGFLAG_SERVER, ConHelp, this, "Shows help to command r, general help if left blank");
 	Console()->Register("info", "", CFGFLAG_CHAT | CFGFLAG_SERVER, ConInfo, this, "Shows info about this server");
-	Console()->Register("list", "?s[filter]", CFGFLAG_CHAT, ConList, this, "List connected players with optional case-insensitive substring matching filter");
+	Console()->Register("list", "?s[filter]", CFGFLAG_CHAT | CFGFLAG_SERVER, ConList, this, "List connected players with optional case-insensitive substring matching filter");
 	Console()->Register("w", "s[player name] r[message]", CFGFLAG_CHAT | CFGFLAG_SERVER | CFGFLAG_NONTEEHISTORIC, ConWhisper, this, "Whisper something to someone (private message)");
 	Console()->Register("whisper", "s[player name] r[message]", CFGFLAG_CHAT | CFGFLAG_SERVER | CFGFLAG_NONTEEHISTORIC, ConWhisper, this, "Whisper something to someone (private message)");
 	Console()->Register("c", "r[message]", CFGFLAG_CHAT | CFGFLAG_SERVER | CFGFLAG_NONTEEHISTORIC, ConConverse, this, "Converse with the last person you whispered to (private message)");
@@ -4896,7 +4917,8 @@ IGameServer *CreateGameServer() { return new CGameContext; }
 
 void CGameContext::OnSetAuthed(int ClientId, CRconRole *pRole)
 {
-	if(m_apPlayers[ClientId] && m_VoteCloseTime && pRole)
+	CPlayer *pPlayer = m_apPlayers[ClientId];
+	if(pPlayer && m_VoteCloseTime && pRole)
 	{
 		char aBuf[512];
 		str_format(aBuf, sizeof(aBuf), "ban %s %d Banned by vote", Server()->ClientAddrString(ClientId, false), g_Config.m_SvVoteKickBantime);
@@ -4904,6 +4926,15 @@ void CGameContext::OnSetAuthed(int ClientId, CRconRole *pRole)
 		{
 			m_VoteEnforce = CGameContext::VOTE_ENFORCE_NO_ADMIN;
 			log_info("game", "Vote aborted by authorized login.");
+		}
+	}
+
+	if(pPlayer && pPlayer->m_Moderating && !pRole)
+	{
+		pPlayer->m_Moderating = false;
+		if(!PlayerModerating())
+		{
+			SendChat(-1, TEAM_ALL, "Server kick/spec votes are no longer actively moderated.");
 		}
 	}
 
@@ -5332,16 +5363,15 @@ bool CGameContext::IsVersionBanned(int Version)
 	return str_in_list(g_Config.m_SvBannedVersions, ",", aVersion);
 }
 
-void CGameContext::List(int ClientId, const char *pFilter)
+void CGameContext::List(const char *pFilter)
 {
 	int Total = 0;
 	char aBuf[256];
 	int Bufcnt = 0;
 	if(pFilter[0])
-		str_format(aBuf, sizeof(aBuf), "Listing players with \"%s\" in name:", pFilter);
+		log_info("chatresp", "Listing players with \"%s\" in name:", pFilter);
 	else
-		str_copy(aBuf, "Listing all players:");
-	SendChatTarget(ClientId, aBuf);
+		log_info("chatresp", "Listing all players:");
 	for(int i = 0; i < MAX_CLIENTS; i++)
 	{
 		if(m_apPlayers[i])
@@ -5352,7 +5382,7 @@ void CGameContext::List(int ClientId, const char *pFilter)
 				continue;
 			if(Bufcnt + str_length(pName) + 4 > 256)
 			{
-				SendChatTarget(ClientId, aBuf);
+				log_info("chatresp", "%s", aBuf);
 				Bufcnt = 0;
 			}
 			if(Bufcnt != 0)
@@ -5368,9 +5398,9 @@ void CGameContext::List(int ClientId, const char *pFilter)
 		}
 	}
 	if(Bufcnt != 0)
-		SendChatTarget(ClientId, aBuf);
+		log_info("chatresp", "%s", aBuf);
 	str_format(aBuf, sizeof(aBuf), "%d players online", Total);
-	SendChatTarget(ClientId, aBuf);
+	log_info("chatresp", "%s", aBuf);
 }
 
 int CGameContext::GetClientVersion(int ClientId) const

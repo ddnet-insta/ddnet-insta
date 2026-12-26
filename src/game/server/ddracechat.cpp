@@ -33,14 +33,11 @@ void CGameContext::ConInfo(IConsole::IResult *pResult, void *pUserData)
 void CGameContext::ConList(IConsole::IResult *pResult, void *pUserData)
 {
 	CGameContext *pSelf = (CGameContext *)pUserData;
-	int ClientId = pResult->m_ClientId;
-	if(!CheckClientId(ClientId))
-		return;
 
 	if(pResult->NumArguments() > 0)
-		pSelf->List(ClientId, pResult->GetString(0));
+		pSelf->List(pResult->GetString(0));
 	else
-		pSelf->List(ClientId, "");
+		pSelf->List("");
 }
 
 void CGameContext::ConHelp(IConsole::IResult *pResult, void *pUserData)

@@ -11,6 +11,7 @@
 #include <game/editor/mapitems/layer_quads.h>
 #include <game/editor/mapitems/layer_sounds.h>
 #include <game/editor/mapitems/map.h>
+#include <game/editor/mapitems/sound.h>
 
 CEditorBrushDrawAction::CEditorBrushDrawAction(CEditorMap *pMap, int Group) :
 	IEditorAction(pMap), m_Group(Group)
@@ -1230,6 +1231,10 @@ void CEditorActionAppendMap::Undo()
 	// Delete added sounds
 	while((int)Map()->m_vpSounds.size() > m_PrevInfo.m_Sounds)
 	{
+		if(Map()->m_vpSounds.back()->m_SoundId == Editor()->m_ToolbarPreviewSound)
+		{
+			Editor()->m_ToolbarPreviewSound = -1;
+		}
 		Map()->m_vpSounds.pop_back();
 	}
 
@@ -1684,7 +1689,8 @@ void CEditorActionEditEnvelopePointValue::Apply(bool Undo)
 // ---------------------
 
 CEditorActionResetEnvelopePointTangent::CEditorActionResetEnvelopePointTangent(CEditorMap *pMap, int EnvelopeIndex, int PointIndex, int Channel, bool In, CFixedTime OldTime, int OldValue) :
-	CEditorActionEditEnvelopePointValue(pMap, EnvelopeIndex, PointIndex, Channel, In ? EType::TANGENT_IN : EType::TANGENT_OUT, OldTime, OldValue, CFixedTime(0), 0)
+	CEditorActionEditEnvelopePointValue(pMap, EnvelopeIndex, PointIndex, Channel, In ? EType::TANGENT_IN : EType::TANGENT_OUT, OldTime, OldValue,
+		pMap->m_vpEnvelopes[EnvelopeIndex]->m_vPoints[PointIndex].m_Time, pMap->m_vpEnvelopes[EnvelopeIndex]->m_vPoints[PointIndex].m_aValues[Channel])
 {
 	str_format(m_aDisplayText, sizeof(m_aDisplayText), "Reset point %d of env %d tangent %s", PointIndex, EnvelopeIndex, In ? "in" : "out");
 }
