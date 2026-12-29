@@ -3484,9 +3484,6 @@ if((GTEST_FOUND OR DOWNLOAD_GTEST) AND SERVER)
     csv_test.cpp
     datafile_test.cpp
     dbg_test.cpp
-    ddnet_insta_password_hash.cpp
-    ddnet_insta_ssh_test.cpp
-    ddnet_insta_strhelpers.cpp
     editor_test.cpp
     fs_test.cpp
     gameworld_test.cpp
@@ -3531,6 +3528,7 @@ if((GTEST_FOUND OR DOWNLOAD_GTEST) AND SERVER)
     windows_test.cpp
     # tidy-alphabetical-end
   )
+  insta_patch_tests()
   set(TESTS_EXTRA
     # tidy-alphabetical-start
     src/engine/client/blocklist_driver.cpp

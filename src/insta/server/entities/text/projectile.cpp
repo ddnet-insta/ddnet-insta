@@ -31,11 +31,11 @@ void CProjectileText::Snap(int SnappingClient)
 		return;
 
 	int Idx = 0;
-	const size_t NumIds = m_pData.size();
+	const size_t NumIds = m_vData.size();
 	const int TickParity = Server()->Tick() & 1;
-	for(const auto *pData : m_pData)
+	for(const auto &Data : m_vData)
 	{
-		const vec2 Pos = pData->m_Pos - vec2(m_CenterX, 0);
+		const vec2 Pos = Data.m_Pos - vec2(m_CenterX, 0);
 		if(NetworkClipped(SnappingClient, Pos))
 			continue;
 		if(NumIds >= 135 && ((Idx + TickParity) & 1) != 0)
@@ -52,7 +52,7 @@ void CProjectileText::Snap(int SnappingClient)
 		Proj.m_StartTick = 0;
 		Proj.m_VelX = 0;
 		Proj.m_VelY = 0;
-		Server()->SnapNewItem(pData->m_Id, Proj);
+		Server()->SnapNewItem(Data.m_Id, Proj);
 
 		Idx++;
 	}

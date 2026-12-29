@@ -15,8 +15,8 @@ CText::CText(CGameWorld *pGameWorld, CClientMask Mask, vec2 Pos, int AliveTicks,
 
 void CText::Reset()
 {
-	for(const auto *pData : m_pData)
-		Server()->SnapFreeId(pData->m_Id);
+	for(const auto &Data : m_vData)
+		Server()->SnapFreeId(Data.m_Id);
 
 	m_MarkedForDestroy = true;
 }
@@ -75,12 +75,7 @@ void CText::SetData(float Cell)
 					if(!FreeId.has_value())
 						continue;
 
-					const int EntityId = FreeId.value();
-
-					auto *pD = new STextData();
-					pD->m_Id = EntityId;
-					pD->m_Pos = Pos;
-					m_pData.push_back(pD);
+					m_vData.push_back({FreeId.value(), Pos});
 				}
 			}
 		}

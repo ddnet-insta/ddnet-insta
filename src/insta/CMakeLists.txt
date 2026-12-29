@@ -303,3 +303,15 @@ function(insta_patch_server)
     list(APPEND ENGINE_SERVER_WITHOUT_MAIN ${INSTA_ENGINE_SERVER})
     set(ENGINE_SERVER_WITHOUT_MAIN ${ENGINE_SERVER_WITHOUT_MAIN} PARENT_SCOPE)
 endfunction()
+
+function(insta_patch_tests)
+  set_src(INSTA_TESTS GLOB src/insta/test
+    # tidy-alphabetical-start
+    ddnet_insta_password_hash.cpp
+    ddnet_insta_ssh_test.cpp
+    ddnet_insta_strhelpers.cpp
+    insta_gameworld_test.cpp
+    # tidy-alphabetical-end
+  )
+  set(TESTS ${TESTS} ${INSTA_TESTS} PARENT_SCOPE)
+endfunction()

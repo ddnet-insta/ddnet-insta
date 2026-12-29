@@ -24,8 +24,7 @@ bool CSkinOverrideRequest::HasAnyValue()
 
 bool CSkinInfoManager::NeedsNetMessage7()
 {
-	// TODO: use cached reference to avoid duplicated memory copy
-	CTeeInfo Info = TeeInfo();
+	const CTeeInfo &Info = TeeInfoRef();
 
 	// TODO: checking 0.6 values for 0.7 update makes little sense
 	//       but it kinda works because we translate it first
@@ -44,8 +43,7 @@ bool CSkinInfoManager::NeedsNetMessage7()
 
 void CSkinInfoManager::OnSendNetMessage7()
 {
-	// TODO: use cached reference to avoid duplicated memory copy
-	CTeeInfo Info = TeeInfo();
+	const CTeeInfo &Info = TeeInfoRef();
 
 	// TODO: storing 0.6 values for 0.7 update makes little sense
 	//       but it kinda works because we translate it first
@@ -63,49 +61,73 @@ void CSkinInfoManager::SetUserChoice(CTeeInfo Info)
 
 void CSkinInfoManager::SetSkinName(ESkinPrio Priority, const char *pSkinName)
 {
-	m_aOverrideRequests[(int)Priority].m_SkinName = std::string(pSkinName);
+	auto &Name = m_aOverrideRequests[(int)Priority].m_SkinName;
+	if(Name.has_value() && *Name == pSkinName)
+		return;
+	Name = std::string(pSkinName);
 	m_IsTeeInfoCached = false;
 }
 
 void CSkinInfoManager::UnsetSkinName(ESkinPrio Priority)
 {
-	m_aOverrideRequests[(int)Priority].m_SkinName = std::nullopt;
+	auto &Name = m_aOverrideRequests[(int)Priority].m_SkinName;
+	if(!Name.has_value())
+		return;
+	Name.reset();
 	m_IsTeeInfoCached = false;
 }
 
 void CSkinInfoManager::SetColorBody(ESkinPrio Priority, int Color)
 {
-	m_aOverrideRequests[(int)Priority].m_ColorBody = Color;
+	auto &Request = m_aOverrideRequests[(int)Priority].m_ColorBody;
+	if(Request == Color)
+		return;
+	Request = Color;
 	m_IsTeeInfoCached = false;
 }
 
 void CSkinInfoManager::UnsetColorBody(ESkinPrio Priority)
 {
-	m_aOverrideRequests[(int)Priority].m_ColorBody = std::nullopt;
+	auto &Request = m_aOverrideRequests[(int)Priority].m_ColorBody;
+	if(!Request.has_value())
+		return;
+	Request.reset();
 	m_IsTeeInfoCached = false;
 }
 
 void CSkinInfoManager::SetColorFeet(ESkinPrio Priority, int Color)
 {
-	m_aOverrideRequests[(int)Priority].m_ColorFeet = Color;
+	auto &Request = m_aOverrideRequests[(int)Priority].m_ColorFeet;
+	if(Request == Color)
+		return;
+	Request = Color;
 	m_IsTeeInfoCached = false;
 }
 
 void CSkinInfoManager::UnsetColorFeet(ESkinPrio Priority)
 {
-	m_aOverrideRequests[(int)Priority].m_ColorFeet = std::nullopt;
+	auto &Request = m_aOverrideRequests[(int)Priority].m_ColorFeet;
+	if(!Request.has_value())
+		return;
+	Request.reset();
 	m_IsTeeInfoCached = false;
 }
 
 void CSkinInfoManager::SetUseCustomColor(ESkinPrio Priority, bool Value)
 {
-	m_aOverrideRequests[(int)Priority].m_UseCustomColor = Value;
+	auto &Request = m_aOverrideRequests[(int)Priority].m_UseCustomColor;
+	if(Request == Value)
+		return;
+	Request = Value;
 	m_IsTeeInfoCached = false;
 }
 
 void CSkinInfoManager::UnsetUseCustomColor(ESkinPrio Priority)
 {
-	m_aOverrideRequests[(int)Priority].m_UseCustomColor = std::nullopt;
+	auto &Request = m_aOverrideRequests[(int)Priority].m_UseCustomColor;
+	if(!Request.has_value())
+		return;
+	Request.reset();
 	m_IsTeeInfoCached = false;
 }
 
@@ -115,7 +137,6 @@ void CSkinInfoManager::UnsetAll(ESkinPrio Priority)
 	UnsetColorBody(Priority);
 	UnsetColorFeet(Priority);
 	UnsetUseCustomColor(Priority);
-	m_IsTeeInfoCached = false;
 }
 
 void CSkinInfoManager::SkinName(char *pSkinNameOut, int SizeOfSkinNameOut)
@@ -207,12 +228,13 @@ ESkinPrio CSkinInfoManager::UseCustomColorPriority()
 	return ESkinPrio::USER;
 }
 
-CTeeInfo CSkinInfoManager::TeeInfo()
+const CTeeInfo &CSkinInfoManager::TeeInfoRef()
 {
 	if(m_IsTeeInfoCached)
 		return m_TeeInfoCached;
 
-	CTeeInfo Info = m_TeeInfoUserChoice;
+	m_TeeInfoCached = m_TeeInfoUserChoice;
+	CTeeInfo &Info = m_TeeInfoCached;
 
 	// 0.6
 	SkinName(Info.m_aSkinName, sizeof(Info.m_aSkinName));
@@ -266,7 +288,11 @@ CTeeInfo CSkinInfoManager::TeeInfo()
 			PartUseCustomColor = UseCustomColor();
 	}
 
-	m_TeeInfoCached = Info;
 	m_IsTeeInfoCached = true;
-	return Info;
+	return m_TeeInfoCached;
+}
+
+CTeeInfo CSkinInfoManager::TeeInfo()
+{
+	return TeeInfoRef();
 }

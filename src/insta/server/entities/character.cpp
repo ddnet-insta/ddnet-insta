@@ -3,10 +3,13 @@
 #include <generated/protocol.h>
 #include <generated/server_data.h>
 
+#include <game/mapitems_insta.h>
 #include <game/server/entities/character.h>
 #include <game/server/player.h>
 
 #include <insta/server/gamemodes/base_pvp/base_pvp.h>
+
+#include <array>
 
 bool CCharacter::IsTouchingTile(int Tile)
 {
@@ -95,6 +98,63 @@ float CCharacter::DistToTouchingTile(int Tile)
 
 #undef NOT_FOUND
 	return ClosestDistance;
+}
+
+int CCharacter::ClosestTouchingFngSpike()
+{
+	if(!Collision()->GameLayer())
+		return 0;
+
+	constexpr std::array<int, 6> aSpikes = {
+		TILE_FNG_SPIKE_RED,
+		TILE_FNG_SPIKE_BLUE,
+		TILE_FNG_SPIKE_NORMAL,
+		TILE_FNG_SPIKE_GOLD,
+		TILE_FNG_SPIKE_GREEN,
+		TILE_FNG_SPIKE_PURPLE};
+	std::array<float, aSpikes.size()> aDistances;
+	aDistances.fill(1024.0f);
+
+	float Prox = GetProximityRadius() / 3.f;
+	int Left = std::clamp(round_to_int(m_Pos.x - Prox) / 32, 0, Collision()->GetWidth() - 1);
+	int Right = std::clamp(round_to_int(m_Pos.x + Prox) / 32, 0, Collision()->GetWidth() - 1);
+	int Up = std::clamp(round_to_int(m_Pos.y - Prox) / 32, 0, Collision()->GetHeight() - 1);
+	int Down = std::clamp(round_to_int(m_Pos.y + Prox) / 32, 0, Collision()->GetHeight() - 1);
+	vec2 TeeCenter;
+	TeeCenter.x = std::clamp(round_to_int(m_Pos.x), 0, (Collision()->GetWidth() - 1) * 32);
+	TeeCenter.y = std::clamp(round_to_int(m_Pos.y), 0, (Collision()->GetHeight() - 1) * 32);
+
+	auto Sample = [&](int Tile, int PosX, int PosY) {
+		const auto It = std::find(aSpikes.begin(), aSpikes.end(), Tile);
+		if(It == aSpikes.end())
+			return;
+		const size_t Index = It - aSpikes.begin();
+		const float Dist = distance(vec2(PosX * 32 + 16, PosY * 32 + 16), TeeCenter);
+		if(Dist < aDistances[Index])
+			aDistances[Index] = Dist;
+	};
+	const int aPositionsX[] = {Left, Right};
+	const int aPositionsY[] = {Up, Down};
+	for(int PosX : aPositionsX)
+		for(int PosY : aPositionsY)
+			Sample(Collision()->GetIndex(PosX, PosY), PosX, PosY);
+	if(Collision()->FrontLayer())
+		for(int PosX : aPositionsX)
+			for(int PosY : aPositionsY)
+				Sample(Collision()->GetFrontIndex(PosX, PosY), PosX, PosY);
+
+	int ClosestTile = 0;
+	float ClosestDistance = 1000;
+	for(size_t i = 0; i < aSpikes.size(); ++i)
+	{
+		const float Dist = aDistances[i];
+		// Equal distances prefer the later spike, as in the original loop.
+		if(Dist > 1000 || Dist > ClosestDistance)
+			continue;
+		ClosestDistance = Dist;
+		ClosestTile = aSpikes[i];
+	}
+	return ClosestTile;
 }
 
 int CCharacter::GetActiveWeaponForReload() const

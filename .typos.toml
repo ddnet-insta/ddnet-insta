@@ -16,7 +16,7 @@ extend-exclude = [
 	"src/test/str_test.cpp",
 
 	# ddnet-insta
-	"src/test/ddnet_insta_ssh_test.cpp",
+	"src/insta/test/ddnet_insta_ssh_test.cpp",
 ]
 
 [default]

@@ -439,7 +439,7 @@ void CGameControllerBomb::SetSkin(CPlayer *pPlayer)
 	}
 
 	// Ignores manual installation of the bomb skin
-	if(str_comp_nocase(pPlayer->m_SkinInfoManager.UserChoice().m_aSkinName, "bomb") == 0)
+	if(str_comp_nocase(pPlayer->m_SkinInfoManager.UserChoiceRef().m_aSkinName, "bomb") == 0)
 	{
 		pPlayer->m_SkinInfoManager.SetSkinName(ESkinPrio::HIGH, "default");
 		return;

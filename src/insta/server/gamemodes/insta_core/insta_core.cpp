@@ -1545,7 +1545,7 @@ void CGameControllerInstaCore::SnapClientInfo(int SnappingClient, CPlayer *pPlay
 	//       maybe only set it if the skin info manager has custom values
 	//       something like if(pPlayer->m_SkinInfoManager.HasValues())
 	//       which is just a cheap bool lookup
-	CTeeInfo Info = pPlayer->m_SkinInfoManager.TeeInfo();
+	const CTeeInfo &Info = pPlayer->m_SkinInfoManager.TeeInfoRef();
 	StrToInts(pClientInfo->m_aSkin, std::size(pClientInfo->m_aSkin), Info.m_aSkinName);
 	pClientInfo->m_UseCustomColor = Info.m_UseCustomColor;
 	pClientInfo->m_ColorBody = Info.m_ColorBody;
@@ -2009,6 +2009,13 @@ void CGameControllerInstaCore::SendSkinChangeToAllSixup(protocol7::CNetMsg_Sv_Sk
 		return;
 	}
 
+	const auto ComputeTopscorer = [this, pPlayer]() {
+		return !GameServer()->m_pController->IsTeamPlay() && GameServer()->m_pController->HasWinningScore(pPlayer);
+	};
+#ifndef CONF_ANTIBOT
+	std::optional<bool> CachedTopscorer;
+#endif
+
 	for(CPlayer *pReceivingPlayer : GameServer()->m_apPlayers)
 	{
 		if(!pReceivingPlayer)
@@ -2018,7 +2025,15 @@ void CGameControllerInstaCore::SendSkinChangeToAllSixup(protocol7::CNetMsg_Sv_Sk
 
 		// TODO: this is a flawed attempt at determining who shows up in the bottom right hud
 		//       https://github.com/ddnet-insta/ddnet-insta/issues/633
-		const bool IsTopscorer = !GameServer()->m_pController->IsTeamPlay() && GameServer()->m_pController->HasWinningScore(pPlayer);
+#ifdef CONF_ANTIBOT
+		// An external antibot can synchronously kick players during SendPackMsg.
+		// Recheck the score after each send in that build.
+		const bool IsTopscorer = ComputeTopscorer();
+#else
+		if(!CachedTopscorer.has_value())
+			CachedTopscorer = ComputeTopscorer();
+		const bool IsTopscorer = *CachedTopscorer;
+#endif
 
 		// never clip when in scoreboard or the top scorer
 		// to see the rainbow in scoreboard and hud in the bottom right

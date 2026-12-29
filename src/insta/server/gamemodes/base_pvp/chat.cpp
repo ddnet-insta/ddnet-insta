@@ -31,15 +31,18 @@ void CGameControllerBasePvp::DoWarmup(int Seconds)
 bool CGameControllerBasePvp::DetectedCasualRound()
 {
 	int NumAfks = 0;
-	for(CPlayer *pPlayer : GameServer()->m_apPlayers)
+	int ActivePlayers = 0;
+	for(const CPlayer *pPlayer : GameServer()->m_apPlayers)
 	{
 		if(!pPlayer)
 			continue;
-		if(pPlayer->m_IsCompetitiveAfk && pPlayer->GetTeam() != TEAM_SPECTATORS)
+		const bool Spectator = pPlayer->GetTeam() == TEAM_SPECTATORS;
+		if(pPlayer->m_IsCompetitiveAfk && !Spectator)
 			NumAfks++;
+		if(!Spectator || pPlayer->m_IsDead)
+			ActivePlayers++;
 	}
 
-	int ActivePlayers = NumActivePlayers();
 	bool FreeSlots = ActivePlayers < Server()->MaxClients() - g_Config.m_SvSpectatorSlots;
 
 	// yes if someone leaves during a dm1 1on1
@@ -72,13 +75,13 @@ void CGameControllerBasePvp::SmartChatTick()
 	if(Server()->Tick() % 10)
 		return;
 
+	if(!g_Config.m_SvTournamentChat)
+		return;
+
 	if(DetectedCasualRound())
 	{
-		if(g_Config.m_SvTournamentChat)
-		{
-			SendChat(-1, TEAM_ALL, "Spectators can use public chat again. Because this is no longer a competitive round.");
-			g_Config.m_SvTournamentChat = 0;
-		}
+		SendChat(-1, TEAM_ALL, "Spectators can use public chat again. Because this is no longer a competitive round.");
+		g_Config.m_SvTournamentChat = 0;
 	}
 }
 
