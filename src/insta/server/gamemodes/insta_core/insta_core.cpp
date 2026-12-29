@@ -2009,12 +2009,9 @@ void CGameControllerInstaCore::SendSkinChangeToAllSixup(protocol7::CNetMsg_Sv_Sk
 		return;
 	}
 
-	const auto ComputeTopscorer = [this, pPlayer]() {
-		return !GameServer()->m_pController->IsTeamPlay() && GameServer()->m_pController->HasWinningScore(pPlayer);
-	};
-#ifndef CONF_ANTIBOT
-	std::optional<bool> CachedTopscorer;
-#endif
+	// TODO: this is a flawed attempt at determining who shows up in the bottom right hud
+	//       https://github.com/ddnet-insta/ddnet-insta/issues/633
+	const bool IsTopscorer = !GameServer()->m_pController->IsTeamPlay() && GameServer()->m_pController->HasWinningScore(pPlayer);
 
 	for(CPlayer *pReceivingPlayer : GameServer()->m_apPlayers)
 	{
@@ -2022,18 +2019,6 @@ void CGameControllerInstaCore::SendSkinChangeToAllSixup(protocol7::CNetMsg_Sv_Sk
 			continue;
 		if(!Server()->IsSixup(pReceivingPlayer->GetCid()))
 			continue;
-
-		// TODO: this is a flawed attempt at determining who shows up in the bottom right hud
-		//       https://github.com/ddnet-insta/ddnet-insta/issues/633
-#ifdef CONF_ANTIBOT
-		// An external antibot can synchronously kick players during SendPackMsg.
-		// Recheck the score after each send in that build.
-		const bool IsTopscorer = ComputeTopscorer();
-#else
-		if(!CachedTopscorer.has_value())
-			CachedTopscorer = ComputeTopscorer();
-		const bool IsTopscorer = *CachedTopscorer;
-#endif
 
 		// never clip when in scoreboard or the top scorer
 		// to see the rainbow in scoreboard and hud in the bottom right
