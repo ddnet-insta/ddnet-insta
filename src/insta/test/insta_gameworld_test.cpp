@@ -465,22 +465,27 @@ TEST_F(InstaGameWorld, InstaWinningScoreIncludesTiesAndSpectators)
 	EXPECT_TRUE(pController->HasWinningScore(pFirst));
 }
 
-class InstaDDRaceWorld : public InstaGameWorld
+class CInstaDdRaceWorld : public InstaGameWorld
 {
 public:
-	InstaDDRaceWorld() :
+	CInstaDdRaceWorld() :
 		InstaGameWorld("ddrace")
 	{
 	}
 };
 
-TEST_F(InstaDDRaceWorld, RainbowRecipientsAndInvocationScope)
+TEST_F(CInstaDdRaceWorld, RainbowRecipientsAndInvocationScope)
 {
 	ASSERT_FALSE(GameServer()->m_pController->IsTeamPlay());
 	for(int i = 0; i < 6; ++i)
 	{
 		GameServer()->CreatePlayer(i, i == 5 ? int(TEAM_SPECTATORS) : int(TEAM_GAME), true, -1);
-		m_pServer->m_aClients[i].m_Sixup = i != 0 && i != 4;
+		// CreatePlayer bypasses the connection setup that maps the source to a Sixup ID.
+		auto &Client = m_pServer->m_aClients[i];
+		Client.Reset();
+		Client.m_Sixup = i != 0 && i != 4;
+		Client.m_aIdMap[0] = 0;
+		Client.m_aReverseIdMap[0] = 0;
 	}
 	CPlayer *pSource = GameServer()->m_apPlayers[0];
 	ASSERT_NE(pSource, nullptr);
@@ -517,16 +522,16 @@ TEST_F(InstaDDRaceWorld, RainbowRecipientsAndInvocationScope)
 	m_pServer->SetTestTick(OriginalTick);
 }
 
-class InstaDmWorld : public InstaGameWorld
+class CInstaDmWorld : public InstaGameWorld
 {
 public:
-	InstaDmWorld() :
+	CInstaDmWorld() :
 		InstaGameWorld("dm")
 	{
 	}
 };
 
-TEST_F(InstaDmWorld, SmartChatMatchesLegacyCounts)
+TEST_F(CInstaDmWorld, SmartChatMatchesLegacyCounts)
 {
 	auto *pController = dynamic_cast<CGameControllerBasePvp *>(GameServer()->m_pController);
 	ASSERT_NE(pController, nullptr);

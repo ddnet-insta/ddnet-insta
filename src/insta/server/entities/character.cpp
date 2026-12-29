@@ -125,7 +125,7 @@ int CCharacter::ClosestTouchingFngSpike()
 	TeeCenter.y = std::clamp(round_to_int(m_Pos.y), 0, (Collision()->GetHeight() - 1) * 32);
 
 	auto Sample = [&](int Tile, int PosX, int PosY) {
-		const auto It = std::find(aSpikes.begin(), aSpikes.end(), Tile);
+		const decltype(aSpikes)::const_iterator It = std::find(aSpikes.begin(), aSpikes.end(), Tile);
 		if(It == aSpikes.end())
 			return;
 		const size_t Index = It - aSpikes.begin();
