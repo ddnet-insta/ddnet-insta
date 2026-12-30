@@ -2655,21 +2655,24 @@ int CGameControllerInstaCore::NumNonDeadActivePlayers()
 	return Alive;
 }
 
-int CGameControllerInstaCore::GetHighestSpreeClientId()
+CPlayer *CGameControllerInstaCore::GetInGamePlayerWithHighestSpree()
 {
-	int ClientId = -1;
-	int Spree = 0;
-	for(const CPlayer *pPlayer : GameServer()->m_apPlayers)
+	int Best = -1;
+	CPlayer *pTopPlayer = nullptr;
+	for(CPlayer *pPlayer : GameServer()->m_apPlayers)
 	{
 		if(!pPlayer)
 			continue;
-		if(pPlayer->Spree() <= Spree)
+		if(pPlayer->GetTeam() == TEAM_SPECTATORS)
+			continue;
+		int PlayerSpree = IsStatTrack() ? pPlayer->Spree() : pPlayer->m_UntrackedSpree;
+		if(PlayerSpree < Best)
 			continue;
 
-		ClientId = pPlayer->GetCid();
-		Spree = pPlayer->Spree();
+		Best = PlayerSpree;
+		pTopPlayer = pPlayer;
 	}
-	return ClientId;
+	return pTopPlayer;
 }
 
 int CGameControllerInstaCore::GetFirstAlivePlayerId()
