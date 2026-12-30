@@ -21,6 +21,7 @@ void CSshProgramScoreboard::OnShutdown()
 {
 	// show cursor
 	ssh_channel_write(m_pClient->m_Channel, "\033[?25h", 7);
+	RestorePromptAfterFullscreenApplication();
 }
 
 void CSshProgramScoreboard::BuildScoreboardStr(char *pBuf, int BufSize)

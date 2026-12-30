@@ -27,6 +27,8 @@ public:
 	virtual void OnTick() {}
 	virtual void OnInit() {}
 	virtual void OnShutdown() {}
+
+	void RestorePromptAfterFullscreenApplication();
 };
 
 #endif

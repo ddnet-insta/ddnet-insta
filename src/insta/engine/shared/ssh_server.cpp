@@ -1828,7 +1828,7 @@ void CSshServer::TryProcessCurrentInput(CSshClient *pClient)
 					pClient->m_pProgram = nullptr;
 					pClient->m_Buffer.Clear();
 					pClient->m_Mode = EShellMode::PROMPT;
-					ssh_channel_write(Channel, "^C\n\r", 5);
+					pClient->SendChannel("^C");
 					pClient->NewPrompt();
 					return;
 				}
