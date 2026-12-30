@@ -38,10 +38,6 @@
 
 // TODO: have a shortcut like / to fuzzy search in command names and their help text
 
-// TODO: somewhere the command help text has to be previewed!
-//       right now users have to manually use "help sv_name" to get that which is worse
-//       ux than the remote console in the client! Uacceptable!
-
 // TODO: experiment with some fancy features
 //       in theory this thing could be a full TUI
 //       for example typing in the "kick" command could
@@ -63,16 +59,7 @@
 //       current value and lets the user edit it in place
 //       for this we need a new prompt mode similar to the search mode to show that the user what is being edited
 
-// TODO: reaching terminal width length with the input is not supported yet
-//       things get weird
-//       i mean ideally it would line wrap like a terminal does but thats kinda tricky
-//       for now i would like to just cap it at terminal width and have limited but
-//       clear and bug free behavior
-//       ---
-//       of course that gets tricky when shrinking the terminal window
-//       maybe the only really stable way to go is to implement proper wrapping
-//       or at least rewrite the entire input on resize to allow users to get out of
-//       the bad state by just expanding the terminal again without having to rewrite input
+// TODO: reaching terminal width length with the input and then shrinking the window is bugged
 
 // the KEY_ prefix is already used by sdl
 // also it does not seem to perfectly fit
