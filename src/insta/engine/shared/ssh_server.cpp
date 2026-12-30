@@ -1968,8 +1968,15 @@ void CSshServer::TryProcessCurrentInput(CSshClient *pClient)
 				}
 			}
 
+			// if this very command started a program we do not want to render a new prompt
+			// because now the program is taking over
+			// the new prompt will be rendered as soon as the program quits
+			// this removes an empty prompt after starting a program
+			if(!pClient->m_pProgram)
+			{
+				pClient->NewPrompt();
+			}
 			pClient->m_aInput[0] = '\0';
-			pClient->NewPrompt();
 			continue;
 		}
 		else if(Byte == KEY_CTRL_A)
