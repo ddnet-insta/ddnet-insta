@@ -11,6 +11,7 @@
 #include <game/editor/editor.h>
 #include <game/editor/editor_actions.h>
 #include <game/editor/enums.h>
+#include <game/mapitems.h>
 
 #include <iterator>
 #include <numeric>
@@ -982,6 +983,11 @@ bool CLayerTiles::CanFillGameTiles() const
 
 	std::shared_ptr<CLayerGroup> pGroup = Map()->m_vpGroups[Map()->m_SelectedGroup];
 
+	// Check the required size in game layer coordinates before creating or resizing any layers.
+	if(m_Width - pGroup->m_OffsetX / 32 > MAX_TILE_LAYER_DIMENSION ||
+		m_Height - pGroup->m_OffsetY / 32 > MAX_TILE_LAYER_DIMENSION)
+		return false;
+
 	// Game tiles can only be constructed if the layer is relative to the game layer
 	return !(pGroup->m_OffsetX % 32) && !(pGroup->m_OffsetY % 32) && pGroup->m_ParallaxX == 100 && pGroup->m_ParallaxY == 100;
 }
@@ -1068,8 +1074,8 @@ CUi::EPopupMenuFunctionResult CLayerTiles::RenderProperties(CUIRect *pToolBox)
 	}
 
 	CProperty aProps[] = {
-		{"Width", m_Width, PROPTYPE_INT, 2, 100000},
-		{"Height", m_Height, PROPTYPE_INT, 2, 100000},
+		{"Width", m_Width, PROPTYPE_INT, 2, MAX_TILE_LAYER_DIMENSION},
+		{"Height", m_Height, PROPTYPE_INT, 2, MAX_TILE_LAYER_DIMENSION},
 		{"Shift", 0, PROPTYPE_SHIFT, 0, 0},
 		{"Shift by", Map()->m_ShiftBy, PROPTYPE_INT, 1, 100000},
 		{"Image", m_Image, PROPTYPE_IMAGE, 0, 0},
@@ -1078,23 +1084,24 @@ CUi::EPopupMenuFunctionResult CLayerTiles::RenderProperties(CUIRect *pToolBox)
 		{"Color TO", m_ColorEnvOffset, PROPTYPE_INT, -1000000, 1000000},
 		{"Auto Rule", m_AutomapperConfig, PROPTYPE_AUTOMAPPER, m_Image, 0},
 		{"Reference", m_AutomapperReference, PROPTYPE_AUTOMAPPER_REFERENCE, 0, 0},
-		{"Live Gametiles", m_LiveGameTiles, PROPTYPE_BOOL, 0, 1},
 		{"Seed", m_Seed, PROPTYPE_INT, 0, 1000000000},
+		{"Live Gametiles", m_LiveGameTiles, PROPTYPE_BOOL, 0, 1},
 		{nullptr},
 	};
 
 	if(EntitiesLayer) // remove the image and color properties if this is a game layer
 	{
-		aProps[(int)ETilesProp::IMAGE].m_pName = nullptr;
-		aProps[(int)ETilesProp::COLOR].m_pName = nullptr;
-		aProps[(int)ETilesProp::AUTOMAPPER].m_pName = nullptr;
-		aProps[(int)ETilesProp::AUTOMAPPER_REFERENCE].m_pName = nullptr;
+		aProps[(int)ETilesProp::IMAGE].m_Visible = false;
+		aProps[(int)ETilesProp::COLOR].m_Visible = false;
+		aProps[(int)ETilesProp::AUTOMAPPER].m_Visible = false;
+		aProps[(int)ETilesProp::AUTOMAPPER_REFERENCE].m_Visible = false;
+		aProps[(int)ETilesProp::LIVE_GAMETILES].m_Visible = false;
 	}
 	if(m_Image == -1)
 	{
-		aProps[(int)ETilesProp::AUTOMAPPER].m_pName = nullptr;
-		aProps[(int)ETilesProp::AUTOMAPPER_REFERENCE].m_pName = nullptr;
-		aProps[(int)ETilesProp::SEED].m_pName = nullptr;
+		aProps[(int)ETilesProp::AUTOMAPPER].m_Visible = false;
+		aProps[(int)ETilesProp::AUTOMAPPER_REFERENCE].m_Visible = false;
+		aProps[(int)ETilesProp::SEED].m_Visible = false;
 	}
 
 	static int s_aIds[(int)ETilesProp::NUM_PROPS] = {0};
@@ -1320,8 +1327,8 @@ CUi::EPopupMenuFunctionResult CLayerTiles::RenderCommonProperties(SCommonPropSta
 	}
 
 	CProperty aProps[] = {
-		{"Width", State.m_Width, PROPTYPE_INT, 2, 100000},
-		{"Height", State.m_Height, PROPTYPE_INT, 2, 100000},
+		{"Width", State.m_Width, PROPTYPE_INT, 2, MAX_TILE_LAYER_DIMENSION},
+		{"Height", State.m_Height, PROPTYPE_INT, 2, MAX_TILE_LAYER_DIMENSION},
 		{"Shift", 0, PROPTYPE_SHIFT, 0, 0},
 		{"Shift by", pEditorMap->m_ShiftBy, PROPTYPE_INT, 1, 100000},
 		{"Color", State.m_Color, PROPTYPE_COLOR, 0, 0},

@@ -98,26 +98,13 @@ bool CEditorMap::Save(const char *pFilename, const FErrorHandler &ErrorHandler)
 		Item.m_Credits = Writer.AddDataString(m_MapInfo.m_aCredits);
 		Item.m_License = Writer.AddDataString(m_MapInfo.m_aLicense);
 
-		Item.m_Settings = -1;
-		if(!m_vSettings.empty())
+		std::vector<const char *> vpSettings;
+		vpSettings.reserve(m_vSettings.size());
+		for(const CEditorMapSetting &Setting : m_vSettings)
 		{
-			int Size = 0;
-			for(const auto &Setting : m_vSettings)
-			{
-				Size += str_length(Setting.m_aCommand) + 1;
-			}
-
-			char *pSettings = (char *)malloc(std::max(Size, 1));
-			char *pNext = pSettings;
-			for(const auto &Setting : m_vSettings)
-			{
-				int Length = str_length(Setting.m_aCommand) + 1;
-				mem_copy(pNext, Setting.m_aCommand, Length);
-				pNext += Length;
-			}
-			Item.m_Settings = Writer.AddData(Size, pSettings);
-			free(pSettings);
+			vpSettings.push_back(Setting.m_aCommand);
 		}
+		Item.m_Settings = Writer.AddDataStringArray(vpSettings);
 
 		Writer.AddItem(MAPITEMTYPE_INFO, 0, sizeof(Item), &Item);
 	}
@@ -462,16 +449,9 @@ bool CEditorMap::Load(const char *pFilename, int StorageType, const FErrorHandle
 
 	// load map info
 	{
-		int Start, Num;
-		pMap->GetType(MAPITEMTYPE_INFO, &Start, &Num);
-		for(int i = Start; i < Start + Num; i++)
+		const CMapItemInfoSettings *pItem = static_cast<const CMapItemInfoSettings *>(pMap->FindItem(MAPITEMTYPE_INFO, 0));
+		if(pItem != nullptr)
 		{
-			int ItemSize = pMap->GetItemSize(i);
-			int ItemId;
-			CMapItemInfoSettings *pItem = (CMapItemInfoSettings *)pMap->GetItem(i, nullptr, &ItemId);
-			if(!pItem || ItemId != 0)
-				continue;
-
 			const auto &&ReadStringInfo = [&](int Index, char *pBuffer, size_t BufferSize, const char *pErrorContext) {
 				const char *pStr = pMap->GetDataString(Index);
 				if(pStr == nullptr)
@@ -492,20 +472,17 @@ bool CEditorMap::Load(const char *pFilename, int StorageType, const FErrorHandle
 			ReadStringInfo(pItem->m_Credits, m_MapInfo.m_aCredits, sizeof(m_MapInfo.m_aCredits), "credits");
 			ReadStringInfo(pItem->m_License, m_MapInfo.m_aLicense, sizeof(m_MapInfo.m_aLicense), "license");
 
-			if(pItem->m_Version != 1 || ItemSize < (int)sizeof(CMapItemInfoSettings))
-				break;
-
-			if(!(pItem->m_Settings > -1))
-				break;
-
-			const unsigned Size = pMap->GetDataSize(pItem->m_Settings);
-			char *pSettings = (char *)pMap->GetData(pItem->m_Settings);
-			char *pNext = pSettings;
-			while(pNext < pSettings + Size)
+			const std::optional<std::vector<const char *>> vpSettings = pMap->GetDataStringArray(pItem->m_Settings);
+			if(!vpSettings.has_value())
 			{
-				int StrSize = str_length(pNext) + 1;
-				m_vSettings.emplace_back(pNext);
-				pNext += StrSize;
+				ErrorHandler("Error: Failed to read settings from map info.");
+			}
+			else
+			{
+				for(const char *pSetting : vpSettings.value())
+				{
+					m_vSettings.emplace_back(pSetting);
+				}
 			}
 		}
 	}
@@ -532,14 +509,7 @@ bool CEditorMap::Load(const char *pFilename, int StorageType, const FErrorHandle
 			else
 				str_copy(pImg->m_aName, pName);
 
-			if(pItem->m_Version > 1 && pItem->m_MustBe1 != 1)
-			{
-				char aBuf[128];
-				str_format(aBuf, sizeof(aBuf), "Error: Unsupported image type of image %d '%s'.", i, pImg->m_aName);
-				ErrorHandler(aBuf);
-			}
-
-			if(pImg->m_External || (pItem->m_Version > 1 && pItem->m_MustBe1 != 1))
+			if(pImg->m_External)
 			{
 				char aBuf[IO_MAX_PATH_LENGTH];
 				str_format(aBuf, sizeof(aBuf), "mapres/%s.png", pImg->m_aName);
@@ -568,7 +538,7 @@ bool CEditorMap::Load(const char *pFilename, int StorageType, const FErrorHandle
 				pImg->m_Format = CImageInfo::FORMAT_RGBA;
 
 				const void *pData = pMap->GetData(pItem->m_ImageData);
-				if(pItem->m_Width <= 0 || pItem->m_Height <= 0 || pData == nullptr || (size_t)pMap->GetDataSize(pItem->m_ImageData) < pImg->DataSize())
+				if(pData == nullptr || (size_t)pMap->GetDataSize(pItem->m_ImageData) < pImg->DataSize())
 				{
 					pImg->m_Width = 0;
 					pImg->m_Height = 0;
