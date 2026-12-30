@@ -28,9 +28,9 @@ void CLaserText::Snap(int SnappingClient)
 	if(!m_Mask.test(SnappingClient))
 		return;
 
-	for(const auto *pData : m_pData)
+	for(const auto &Data : m_vData)
 	{
-		const vec2 Pos = pData->m_Pos - vec2(m_CenterX, 0);
+		const vec2 Pos = Data.m_Pos - vec2(m_CenterX, 0);
 		if(NetworkClipped(SnappingClient, Pos))
 			continue;
 
@@ -43,6 +43,6 @@ void CLaserText::Snap(int SnappingClient)
 		Obj.m_Owner = -1;
 		Obj.m_Type = LASERTYPE_RIFLE;
 		Obj.m_Flags = LASERFLAG_NO_PREDICT;
-		Server()->SnapNewItem(pData->m_Id, Obj);
+		Server()->SnapNewItem(Data.m_Id, Obj);
 	}
 }
