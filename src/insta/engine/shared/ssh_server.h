@@ -546,6 +546,7 @@ private:
 
 	static void ConClear(IConsole::IResult *pResult, void *pUserData);
 	static void ConScoreboard(IConsole::IResult *pResult, void *pUserData);
+	static void ConLogs(IConsole::IResult *pResult, void *pUserData);
 
 	void OnConsoleInit();
 

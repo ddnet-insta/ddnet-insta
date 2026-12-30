@@ -1928,28 +1928,6 @@ void CSshServer::TryProcessCurrentInput(CSshClient *pClient)
 					CLogScope Scope(&Logger);
 					LogRatelimitStatus();
 				}
-				else if(!str_comp(pCmd, "logs"))
-				{
-					if(pClient->m_pProgram)
-					{
-						CSshLogger Logger(this, pClient->m_ClientId, log_get_scope_logger());
-						CLogScope Scope(&Logger);
-						log_error("ssh", "error a program is already running");
-					}
-					else
-					{
-						for(const CLogMessage &Line : m_LogBuffer.m_Lines)
-						{
-							pClient->SendLogLine(&Line);
-						}
-
-						pClient->m_pProgram = new CSshProgramLogs(pClient);
-						pClient->m_pProgram->OnInit();
-						pClient->m_aInput[0] = '\0';
-						pClient->m_Buffer.Clear();
-						return;
-					}
-				}
 				// else if(!str_comp(pCmd, "x")) // FIXME: remove debug
 				// {
 				// 	CSshLogger Logger(this, pClient->m_ClientId, log_get_scope_logger());
@@ -2382,6 +2360,40 @@ void CSshServer::ConScoreboard(IConsole::IResult *pResult, void *pUserData)
 	}
 }
 
+void CSshServer::ConLogs(IConsole::IResult *pResult, void *pUserData)
+{
+	CSshServer *pSelf = (CSshServer *)pUserData;
+	if(!pSelf->m_RconClientId.has_value())
+	{
+		log_error("ssh", "only ssh connections can use this command");
+		return;
+	}
+
+	CSshClient *pClient = pSelf->m_apClients[pSelf->m_RconClientId.value()];
+	if(!pClient)
+		return;
+
+	if(pClient->m_pProgram)
+	{
+		CSshLogger Logger(pSelf, pClient->m_ClientId, log_get_scope_logger());
+		CLogScope Scope(&Logger);
+		log_error("ssh", "error a program is already running");
+	}
+	else
+	{
+		for(const CLogMessage &Line : pSelf->m_LogBuffer.m_Lines)
+		{
+			pClient->SendLogLine(&Line);
+		}
+
+		pClient->m_pProgram = new CSshProgramLogs(pClient);
+		pClient->m_pProgram->OnInit();
+		pClient->m_aInput[0] = '\0';
+		pClient->m_Buffer.Clear();
+		return;
+	}
+}
+
 void CSshServer::GetHostKeyFilePath(char *pBuf, size_t BufSize)
 {
 	Storage()->GetCompletePath(IStorage::TYPE_SAVE, "ssh/ssh_host_rsa_key", pBuf, BufSize);
@@ -2615,6 +2627,7 @@ void CSshServer::OnConsoleInit()
 {
 	Console()->Register("clear", "", CFGFLAG_SERVER, ConClear, this, "clears the terminal screen for ssh connections");
 	Console()->Register("scoreboard", "", CFGFLAG_SERVER, ConScoreboard, this, "show currently connected players");
+	Console()->Register("logs", "", CFGFLAG_SERVER, ConLogs, this, "start to tail the current server log");
 }
 
 std::optional<int> CSshServer::FindFreeSlot()
