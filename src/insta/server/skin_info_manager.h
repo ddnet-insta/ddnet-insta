@@ -145,8 +145,11 @@ public:
 	// has to be fetched by the server before
 	// sending out info
 	CTeeInfo TeeInfo();
+	// Read-only view for immediate use; do not retain across a skin update.
+	const CTeeInfo &TeeInfoRef();
 
 	CTeeInfo UserChoice() { return m_TeeInfoUserChoice; }
+	const CTeeInfo &UserChoiceRef() const { return m_TeeInfoUserChoice; }
 };
 
 #endif
