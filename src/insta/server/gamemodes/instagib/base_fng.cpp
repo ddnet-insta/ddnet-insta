@@ -74,27 +74,7 @@ void CGameControllerBaseFng::Tick()
 		if(Config()->m_SvKillIndicator && pChr->GetPlayer()->m_OriginalFreezerId != -1 && pChr->m_FreezeTime > 0 && pChr->m_FreezeTime % Server()->TickSpeed() == 0)
 			GameServer()->CreateDamageInd(pChr->GetPos(), 0, 1, CClientMask().set(pChr->GetPlayer()->m_OriginalFreezerId));
 
-		int aSpikeTiles[] = {
-			TILE_FNG_SPIKE_RED,
-			TILE_FNG_SPIKE_BLUE,
-			TILE_FNG_SPIKE_NORMAL,
-			TILE_FNG_SPIKE_GOLD,
-			TILE_FNG_SPIKE_GREEN,
-			TILE_FNG_SPIKE_PURPLE};
-		int ClosestTile = 0;
-		float ClosestDistance = 1000;
-
-		for(int Spike : aSpikeTiles)
-		{
-			float Dist = pChr->DistToTouchingTile(Spike);
-			if(Dist > 1000)
-				continue;
-			if(Dist > ClosestDistance)
-				continue;
-
-			ClosestDistance = Dist;
-			ClosestTile = Spike;
-		}
+		const int ClosestTile = pChr->ClosestTouchingFngSpike();
 
 		if(ClosestTile)
 			OnSpike(pChr, ClosestTile);
