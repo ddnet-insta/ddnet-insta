@@ -74,6 +74,7 @@ public:
 	// but it returns 1024.0f if not close enough
 	// and otherwise the distance to the tile.
 	float DistToTouchingTile(int Tile);
+	int ClosestTouchingFngSpike();
 
 	int HookedPlayer() const { return m_Core.HookedPlayer(); }
 	CNetObj_PlayerInput GetLatestInput() { return m_LatestInput; }
