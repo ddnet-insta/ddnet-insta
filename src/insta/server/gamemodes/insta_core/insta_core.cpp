@@ -1545,7 +1545,7 @@ void CGameControllerInstaCore::SnapClientInfo(int SnappingClient, CPlayer *pPlay
 	//       maybe only set it if the skin info manager has custom values
 	//       something like if(pPlayer->m_SkinInfoManager.HasValues())
 	//       which is just a cheap bool lookup
-	CTeeInfo Info = pPlayer->m_SkinInfoManager.TeeInfo();
+	const CTeeInfo &Info = pPlayer->m_SkinInfoManager.TeeInfoRef();
 	StrToInts(pClientInfo->m_aSkin, std::size(pClientInfo->m_aSkin), Info.m_aSkinName);
 	pClientInfo->m_UseCustomColor = Info.m_UseCustomColor;
 	pClientInfo->m_ColorBody = Info.m_ColorBody;
