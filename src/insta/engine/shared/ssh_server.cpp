@@ -558,7 +558,7 @@ bool CSshClient::AddSingleAsciiLetterToInput(char Byte)
 	if(CursorAtEnd)
 	{
 		m_pCompletionPreview = nullptr;
-		Console()->PossibleCommands(m_aInput, CFGFLAG_SERVER, false, CompletionPreviewCallback, &m_CallbackCtx);
+		Console()->PossibleCommands(m_aInput, CFGFLAG_SERVER | CFGFLAG_SSH, false, CompletionPreviewCallback, &m_CallbackCtx);
 		if(!m_pCompletionPreview)
 			ClearCompletionPreview();
 	}
@@ -1188,14 +1188,14 @@ void CSshClient::CompleteCommands(bool IsReverse)
 		m_CompletionIndex++;
 
 	m_aCompletionPreviewNextCommands[0] = '\0';
-	Console()->PossibleCommands(m_aCompletionBuffer, CFGFLAG_SERVER, false, CompletionCallback, &m_CallbackCtx);
+	Console()->PossibleCommands(m_aCompletionBuffer, CFGFLAG_SERVER | CFGFLAG_SSH, false, CompletionCallback, &m_CallbackCtx);
 
 	// handle wrapping
 	if(m_CompletionEnumerationCount && (m_CompletionIndex >= m_CompletionEnumerationCount || m_CompletionIndex < 0))
 	{
 		m_CompletionIndex = (m_CompletionIndex + m_CompletionEnumerationCount) % m_CompletionEnumerationCount;
 		m_CompletionEnumerationCount = 0;
-		Console()->PossibleCommands(m_aCompletionBuffer, CFGFLAG_SERVER, false, CompletionCallback, &m_CallbackCtx);
+		Console()->PossibleCommands(m_aCompletionBuffer, CFGFLAG_SERVER | CFGFLAG_SSH, false, CompletionCallback, &m_CallbackCtx);
 	}
 }
 
@@ -1588,9 +1588,11 @@ void CSshServer::MergeInputHistory(CSshClient *pClient)
 
 void CSshServer::ExecuteRconLine(CSshClient *pClient, const char *pLine)
 {
+	Console()->SetFlagMask(CFGFLAG_SERVER | CFGFLAG_SSH);
 	m_RconClientId = pClient->m_ClientId;
 	Console()->ExecuteLine(pLine, IConsole::CLIENT_ID_UNSPECIFIED, true);
 	m_RconClientId = std::nullopt;
+	Console()->SetFlagMask(CFGFLAG_SERVER);
 }
 
 int CSshServer::TryProcessEscapeSequence(CSshClient *pClient, const char *pBuf, size_t BufSize)
@@ -2245,7 +2247,7 @@ void CSshServer::TryProcessCurrentInput(CSshClient *pClient)
 	char aCmdName[IConsole::CMDLINE_LENGTH];
 	StrCopyUntilSpaceOrEol(aCmdName, sizeof(aCmdName), aCmd);
 	const IConsole::ICommandInfo *pPrevCmd = pClient->m_pCurrentCmd;
-	pClient->m_pCurrentCmd = Console()->GetCommandInfo(aCmdName, CFGFLAG_SERVER, false);
+	pClient->m_pCurrentCmd = Console()->GetCommandInfo(aCmdName, CFGFLAG_SERVER | CFGFLAG_SSH, false);
 	if(pPrevCmd != pClient->m_pCurrentCmd)
 	{
 		pClient->ResendPrompt();
@@ -2336,6 +2338,7 @@ void CSshServer::ConScoreboard(IConsole::IResult *pResult, void *pUserData)
 	CSshServer *pSelf = (CSshServer *)pUserData;
 	if(!pSelf->m_RconClientId.has_value())
 	{
+		// since there is now CFGFLAG_SSH this branch really should not be hit anymore
 		log_error("ssh", "only ssh connections can use this command");
 		return;
 	}
@@ -2625,9 +2628,9 @@ void CSshServer::Init(CConfig *pConfig, IConsole *pConsole, IStorage *pStorage, 
 
 void CSshServer::OnConsoleInit()
 {
-	Console()->Register("clear", "", CFGFLAG_SERVER, ConClear, this, "clears the terminal screen for ssh connections");
-	Console()->Register("scoreboard", "", CFGFLAG_SERVER, ConScoreboard, this, "show currently connected players");
-	Console()->Register("logs", "", CFGFLAG_SERVER, ConLogs, this, "start to tail the current server log");
+	Console()->Register("clear", "", CFGFLAG_SSH, ConClear, this, "clears the terminal screen for ssh connections");
+	Console()->Register("scoreboard", "", CFGFLAG_SSH, ConScoreboard, this, "show currently connected players");
+	Console()->Register("logs", "", CFGFLAG_SSH, ConLogs, this, "start to tail the current server log");
 }
 
 std::optional<int> CSshServer::FindFreeSlot()

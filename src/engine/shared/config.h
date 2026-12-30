@@ -119,6 +119,9 @@ enum
 	CFGFLAG_COLALPHA = 1 << 12,
 	CFGFLAG_INSENSITIVE = 1 << 13,
 	CMDFLAG_PRACTICE = 1 << 14,
+
+	// ddnet-insta: keep CFGFLAG_SSH at any value that does not conflict with ddnet
+	CFGFLAG_SSH = 1 << 15,
 };
 
 #ifdef CONF_DEBUG
