@@ -292,7 +292,7 @@ struct STextData
 class CText : public CEntity
 {
 public:
-	std::vector<STextData *> m_pData;
+	std::vector<STextData> m_vData;
 	CClientMask m_Mask;
 	int m_AliveTicks;
 	int m_CurTicks;
