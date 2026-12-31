@@ -553,20 +553,35 @@ void IGameController::ChangeMap(const char *pToMap)
 	Server()->ChangeMap(pToMap);
 }
 
+void IGameController::OnPreReset()
+{
+	// Move paused characters back into the game world otherwise they cannot be reset
+	for(CPlayer *pPlayer : GameServer()->m_apPlayers)
+	{
+		if(pPlayer == nullptr)
+		{
+			continue;
+		}
+		CCharacter *pCharacter = pPlayer->GetCharacter();
+		if(pCharacter != nullptr && pCharacter->IsPaused())
+		{
+			pCharacter->Pause(false);
+		}
+	}
+}
+
 void IGameController::OnReset()
 {
-	/*
-	for(auto &pPlayer : GameServer()->m_apPlayers)
-		if(pPlayer)
-			pPlayer->Respawn();
-	*/
-
-	// ddnet-insta
-	for(auto &pPlayer : GameServer()->m_apPlayers)
+	for(CPlayer *pPlayer : GameServer()->m_apPlayers)
 	{
-		if(!pPlayer)
+		if(pPlayer == nullptr)
+		{
 			continue;
+		}
 		pPlayer->Respawn();
+
+		// ddnet-insta
+		// TODO: remove this upstream diff to insta core controller
 		pPlayer->m_RespawnTick = Server()->Tick() + Server()->TickSpeed() / 2;
 		ResetPlayerScore(pPlayer);
 	}

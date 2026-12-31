@@ -37,6 +37,7 @@ class CHostLookup;
 class CLogMessage;
 class CMsgPacker;
 class CPacker;
+class CServerLogger;
 class IEngine;
 class IEngineHttp;
 class ILogger;
@@ -65,7 +66,7 @@ class CServer : public IServer
 {
 #define IN_CLASS_ENGINE_SERVER_SERVER
 #include <insta/includes/engine/server/server.h>
-	friend class CServerLogger;
+	friend CServerLogger;
 
 	class IGameServer *m_pGameServer;
 	class CConfig *m_pConfig;
@@ -299,6 +300,7 @@ public:
 
 	std::shared_ptr<ILogger> m_pFileLogger = nullptr;
 	std::shared_ptr<ILogger> m_pStdoutLogger = nullptr;
+	std::shared_ptr<CServerLogger> m_pServerLogger = nullptr;
 
 	CServer();
 	~CServer() override;
@@ -563,7 +565,7 @@ public:
 	int GetMaxClients(int ClientId) const override;
 	bool ClientSupportsServerMaxClients(int ClientId) const override;
 
-	void SetLoggers(std::shared_ptr<ILogger> &&pFileLogger, std::shared_ptr<ILogger> &&pStdoutLogger);
+	void SetLoggers(std::shared_ptr<ILogger> &&pFileLogger, std::shared_ptr<ILogger> &&pStdoutLogger, std::shared_ptr<CServerLogger> &pServerLogger);
 
 #ifdef CONF_FAMILY_UNIX
 	enum CONN_LOGGING_CMD
