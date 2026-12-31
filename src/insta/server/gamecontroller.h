@@ -1626,6 +1626,16 @@ public:
 	virtual void SnapGameInfoEx(int SnappingClient, CNetObj_GameInfoEx *pGameInfoEx) {}
 
 	/*
+		Function: SnapGameData7
+			Alter snap values for 0.7 snapshots.
+
+		Arguments:
+			SnappingClient - Client Id of the player that will receive the snapshot
+			pGameData - (in and output) info that is being snappend which is already pre filled by ddnet and can be altered.
+	*/
+	virtual void SnapGameData7(int SnappingClient, protocol7::CNetObj_GameData *pGameData) {}
+
+	/*
 		Function: GetCarriedFlag
 			Returns the type of flag the given player is currently carrying.
 			Flag refers here to a CTF gametype flag which is either red, blue or none.

@@ -745,37 +745,7 @@ void IGameController::Snap(int SnappingClient)
 			GameData.m_GameStateFlags |= protocol7::GAMESTATEFLAG_PAUSED;
 		GameData.m_GameStateEndTick = 0;
 
-		// ddnet-insta
-		switch(m_GameState)
-		{
-		case IGS_WARMUP_GAME:
-		case IGS_WARMUP_USER:
-			GameData.m_GameStateFlags |= protocol7::GAMESTATEFLAG_WARMUP;
-			if(m_GameStateTimer != TIMER_INFINITE)
-				GameData.m_GameStateEndTick = Server()->Tick() + m_GameStateTimer;
-			break;
-		case IGS_START_COUNTDOWN_ROUND_START:
-		case IGS_START_COUNTDOWN_UNPAUSE:
-			GameData.m_GameStateFlags |= protocol7::GAMESTATEFLAG_STARTCOUNTDOWN | protocol7::GAMESTATEFLAG_PAUSED;
-			if(m_GameStateTimer != TIMER_INFINITE)
-				GameData.m_GameStateEndTick = Server()->Tick() + m_GameStateTimer;
-			break;
-		case IGS_GAME_PAUSED:
-			GameData.m_GameStateFlags |= protocol7::GAMESTATEFLAG_PAUSED;
-			if(m_GameStateTimer != TIMER_INFINITE)
-				GameData.m_GameStateEndTick = Server()->Tick() + m_GameStateTimer;
-			break;
-		case IGS_END_ROUND:
-			GameData.m_GameStateFlags = GameData.m_GameStateFlags & ~protocol7::GAMESTATEFLAG_PAUSED; // clear pause
-			// GameData.m_GameStateFlags |= protocol7::GAMESTATEFLAG_ROUNDOVER;
-			GameData.m_GameStateFlags |= protocol7::GAMESTATEFLAG_GAMEOVER;
-			GameData.m_GameStateEndTick = Server()->Tick() - m_GameStartTick - TIMER_END / 2 * Server()->TickSpeed() + m_GameStateTimer;
-			break;
-		case IGS_GAME_RUNNING:
-			// not effected
-			break;
-		}
-
+		SnapGameData7(SnappingClient, &GameData); // ddnet-insta
 		Server()->SnapNewItem(0, GameData);
 
 		protocol7::CNetObj_GameDataRace RaceData = {};

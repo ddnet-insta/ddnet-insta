@@ -1551,6 +1551,39 @@ void CGameControllerInstaCore::SnapGameInfoEx(int SnappingClient, CNetObj_GameIn
 	pGameInfoEx->m_Flags2 = SnapGameInfoExFlags2(SnappingClient, pGameInfoEx->m_Flags2);
 }
 
+void CGameControllerInstaCore::SnapGameData7(int SnappingClient, protocol7::CNetObj_GameData *pGameData)
+{
+	switch(m_GameState)
+	{
+	case IGS_WARMUP_GAME:
+	case IGS_WARMUP_USER:
+		pGameData->m_GameStateFlags |= protocol7::GAMESTATEFLAG_WARMUP;
+		if(m_GameStateTimer != TIMER_INFINITE)
+			pGameData->m_GameStateEndTick = Server()->Tick() + m_GameStateTimer;
+		break;
+	case IGS_START_COUNTDOWN_ROUND_START:
+	case IGS_START_COUNTDOWN_UNPAUSE:
+		pGameData->m_GameStateFlags |= protocol7::GAMESTATEFLAG_STARTCOUNTDOWN | protocol7::GAMESTATEFLAG_PAUSED;
+		if(m_GameStateTimer != TIMER_INFINITE)
+			pGameData->m_GameStateEndTick = Server()->Tick() + m_GameStateTimer;
+		break;
+	case IGS_GAME_PAUSED:
+		pGameData->m_GameStateFlags |= protocol7::GAMESTATEFLAG_PAUSED;
+		if(m_GameStateTimer != TIMER_INFINITE)
+			pGameData->m_GameStateEndTick = Server()->Tick() + m_GameStateTimer;
+		break;
+	case IGS_END_ROUND:
+		pGameData->m_GameStateFlags = pGameData->m_GameStateFlags & ~protocol7::GAMESTATEFLAG_PAUSED; // clear pause
+		// pGameData->m_GameStateFlags |= protocol7::GAMESTATEFLAG_ROUNDOVER;
+		pGameData->m_GameStateFlags |= protocol7::GAMESTATEFLAG_GAMEOVER;
+		pGameData->m_GameStateEndTick = Server()->Tick() - m_GameStartTick - TIMER_END / 2 * Server()->TickSpeed() + m_GameStateTimer;
+		break;
+	case IGS_GAME_RUNNING:
+		// not effected
+		break;
+	}
+}
+
 int CGameControllerInstaCore::SnapFlagCarrierRed(int SnappingClient)
 {
 	int FlagCarrierRed = FLAG_MISSING;

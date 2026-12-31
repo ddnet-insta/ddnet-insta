@@ -108,6 +108,7 @@ public:
 	void InitPlayer(class CPlayer *pPlayer) override;
 	void Snap(int SnappingClient) override;
 	void SnapGameInfoEx(int SnappingClient, CNetObj_GameInfoEx *pGameInfoEx) override;
+	void SnapGameData7(int SnappingClient, protocol7::CNetObj_GameData *pGameData) override;
 	int SnapFlagCarrierRed(int SnappingClient) override;
 	int SnapFlagCarrierBlue(int SnappingClient) override;
 	int SnapTeamscoreRed(int SnappingClient) override;
