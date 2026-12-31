@@ -579,11 +579,6 @@ void IGameController::OnReset()
 			continue;
 		}
 		pPlayer->Respawn();
-
-		// ddnet-insta
-		// TODO: remove this upstream diff to insta core controller
-		pPlayer->m_RespawnTick = Server()->Tick() + Server()->TickSpeed() / 2;
-		ResetPlayerScore(pPlayer);
 	}
 }
 

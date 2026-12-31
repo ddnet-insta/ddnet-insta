@@ -194,6 +194,8 @@ void CGameControllerInstaCore::OnReset()
 
 		pPlayer->m_IsReadyToPlay = true;
 		pPlayer->m_ScoreStartTick = Server()->Tick();
+		pPlayer->m_RespawnTick = Server()->Tick() + Server()->TickSpeed() / 2;
+		ResetPlayerScore(pPlayer);
 	}
 }
 
