@@ -16,7 +16,7 @@ The prefixes are mostly non standard ones here is a list of prefixes you should 
 - `logs:` if your commit only changes the servers log output
 - `refactor:` if there is a internal change that the end user can not observe
 - `fix:` If you fix a bug. If you fix a bug that is mode specific it is preferred to do `zcatch: fix respawn logic` instead.
-- `docs:` if you change something in the main README.md file
+- `docs:` if you change something in the main README.md file or in a documentation comment
 - `chore:` if you do some small thing that does not really belong anywhere but has to be done
 - `ci:` if your commit touches the github actions
 - `docker:` if you work on the Dockerfile directly or on related files like the docker compose

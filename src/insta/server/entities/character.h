@@ -73,7 +73,17 @@ public:
 	// Basically the same as IsTouchingTile()
 	// but it returns 1024.0f if not close enough
 	// and otherwise the distance to the tile.
+	//
+	// This method now has been replaced by ClosestTouchingFngSpike() for performance reasons
 	float DistToTouchingTile(int Tile);
+
+	// Same as DistToTouchingTile()
+	// this method was introduced to solve the following issue
+	// https://github.com/ddnet-insta/ddnet-insta/issues/275
+	//
+	// if a frozen tee in fng falls in the middle between two spikes
+	// we want to make sure to not double the score and count two sacrifices
+	// but instead find the closer tile and count only that one
 	int ClosestTouchingFngSpike();
 
 	int HookedPlayer() const { return m_Core.HookedPlayer(); }
